@@ -1,0 +1,15 @@
+import { ArrowLeftRight, Landmark, LayoutDashboard, Upload, type LucideIcon } from "lucide-react";
+
+export type NavItem = { href: string; label: string; icon: LucideIcon };
+
+/** Single list of top-level sections. Adding a feature = add a route file + one entry here. */
+export const NAV_ITEMS: NavItem[] = [
+  { href: "/", label: "Overview", icon: LayoutDashboard },
+  { href: "/transactions", label: "Transactions", icon: ArrowLeftRight },
+  { href: "/accounts", label: "Accounts", icon: Landmark },
+  { href: "/import", label: "Import", icon: Upload },
+];
+
+export function isActive(href: string, pathname: string): boolean {
+  return href === "/" ? pathname === "/" : pathname === href || pathname.startsWith(`${href}/`);
+}

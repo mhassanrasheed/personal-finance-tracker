@@ -1,10 +1,6 @@
-import { ComingSoon, PageHeader } from "@/components/page-header";
+import type { Metadata } from "next";
+import { ImportPage } from "@/features/import";
 
-export default function ImportPage() {
-  return (
-    <>
-      <PageHeader title="Import" description="Load bank CSV exports and statements." />
-      <ComingSoon milestone="Milestone 1">CSV import for Barclays, Amex, Monzo and Starling</ComingSoon>
-    </>
-  );
-}
+export const metadata: Metadata = { title: "Import" };
+
+export default ImportPage;

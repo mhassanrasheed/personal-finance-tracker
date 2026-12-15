@@ -30,12 +30,16 @@ personal-finance-tracker/
 ├── docs/                      architecture, setup, provider notes
 ├── drizzle/                   generated SQL migrations (committed)
 ├── src/
-│   ├── app/                   Next.js routes (Milestone 1+)
-│   │   ├── (dashboard)/       overview, daily, trends
+│   ├── app/                   Next.js routes only: thin files that render a feature's page
+│   ├── features/              one module per screen or capability
+│   │   ├── overview/          dashboard (Milestone 4)
 │   │   ├── transactions/      list, search, edit, split
 │   │   ├── accounts/          connections, sync status, reconnect
-│   │   ├── review/            AI review export/import, low-confidence items
-│   │   └── settings/          categories, rules, budgets
+│   │   ├── import/            CSV and statement upload
+│   │   └── <feature>/         components/, server/ (queries, actions), lib/ (pure logic), index.ts
+│   ├── components/
+│   │   ├── layout/            app shell, sidebar navigation, theme
+│   │   └── ui/                shared presentational pieces (PageHeader, ComingSoon, ...)
 │   ├── db/                    schema.ts, client, seed data
 │   ├── domain/                pure logic: money, kinds, fingerprint, transfer matching
 │   ├── providers/             one folder per adapter + types.ts contract
@@ -49,6 +53,14 @@ personal-finance-tracker/
 │   └── worker/                job definitions and schedules
 └── test/                      unit tests + integration tests on real Postgres (PGlite)
 ```
+
+### Module rules
+
+- **Routes are thin.** A file in `src/app` only sets metadata and renders one page component imported from `@/features/<name>`. No data access or business logic lives there.
+- **Each feature has a public API.** `src/features/<name>/index.ts` exports what other code may use. Routes and other features import from that index, never from a feature's internal files.
+- **Shared code flows downwards.** Features may use `components/`, `domain/`, `db/`, `providers/`, `sync/` and `categorisation/`; those never import from `features/` or `app/`.
+- **Adding a screen** means a new folder in `features/`, a one-line route in `app/`, and one entry in `components/layout/nav-items.ts`.
+- `test/architecture/modules.test.ts` fails the tests if any of the first three rules is broken.
 
 Rule of thumb: `domain/` and `categorisation/` are pure functions with no I/O, so they are tested exhaustively. Adapters are tested against recorded provider responses.
 

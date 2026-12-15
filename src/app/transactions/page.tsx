@@ -1,10 +1,6 @@
-import { ComingSoon, PageHeader } from "@/components/page-header";
+import type { Metadata } from "next";
+import { TransactionsPage } from "@/features/transactions";
 
-export default function TransactionsPage() {
-  return (
-    <>
-      <PageHeader title="Transactions" description="Every transaction from every account in one place." />
-      <ComingSoon milestone="Milestone 1">Transaction list, search and filters</ComingSoon>
-    </>
-  );
-}
+export const metadata: Metadata = { title: "Transactions" };
+
+export default TransactionsPage;

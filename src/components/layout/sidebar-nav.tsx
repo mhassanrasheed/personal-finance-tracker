@@ -2,21 +2,14 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { ArrowLeftRight, LayoutDashboard, Landmark, Upload, type LucideIcon } from "lucide-react";
+import { NAV_ITEMS, isActive } from "./nav-items";
 
-const LINKS: { href: string; label: string; icon: LucideIcon }[] = [
-  { href: "/", label: "Overview", icon: LayoutDashboard },
-  { href: "/transactions", label: "Transactions", icon: ArrowLeftRight },
-  { href: "/accounts", label: "Accounts", icon: Landmark },
-  { href: "/import", label: "Import", icon: Upload },
-];
-
-export function Nav() {
+export function SidebarNav() {
   const pathname = usePathname();
   return (
     <nav className="flex gap-1 md:flex-col">
-      {LINKS.map(({ href, label, icon: Icon }) => {
-        const active = href === "/" ? pathname === "/" : pathname.startsWith(href);
+      {NAV_ITEMS.map(({ href, label, icon: Icon }) => {
+        const active = isActive(href, pathname);
         return (
           <Link
             key={href}
