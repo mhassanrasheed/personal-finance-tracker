@@ -40,3 +40,11 @@ This repository is designed to be safe to make public. Real financial data never
 - **CI** runs [gitleaks](https://github.com/gitleaks/gitleaks) over the full git history, plus secretlint and the private-data check on every push.
 
 Run all checks locally with `npm run check:secrets`.
+
+## How this was built
+
+This project is developed with AI assistance, using [Claude Code](https://claude.com/claude-code) as a pair programmer.
+
+- **I own the product and the decisions:** requirements, provider choices, architecture, the data model, and every security and privacy rule (local hosting, read-only access, no real data in git, secret scanning).
+- **Claude Code helps with** research into provider APIs, drafting the architecture, writing code and tests, and setting up tooling.
+- **Every change is reviewed by me** before it is committed and pushed. Tests, type checks and the leak checks run on every commit.
