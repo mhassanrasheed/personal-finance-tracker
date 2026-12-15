@@ -30,3 +30,7 @@ private-data/
 *.dump
 *.sql.gz
 !test/fixtures/synthetic/**
+
+# Next.js
+next-env.d.ts
+*.tsbuildinfo
