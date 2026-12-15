@@ -1,0 +1,13 @@
+# gitleaks config used in CI (scans the full git history).
+title = "personal-finance-tracker"
+
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Template and generated files"
+paths = [
+  '''\.env\.example$''',
+  '''package-lock\.json$''',
+  '''drizzle/meta/.*\.json$''',
+]

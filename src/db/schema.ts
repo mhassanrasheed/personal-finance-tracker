@@ -1,0 +1,523 @@
+/**
+ * Database schema (PostgreSQL, Drizzle ORM).
+ *
+ * Design rules (see docs/architecture.md):
+ * - Money is stored as integer minor units (pence) + ISO 4217 currency. Never floats.
+ * - Sign convention: amount_minor < 0 is money leaving the account, > 0 is money arriving.
+ * - Provider data lands untouched in raw_transactions, then is normalised into transactions.
+ * - (account_id, external_id) is unique, so re-syncing is idempotent.
+ * - Nothing is hard-deleted from the ledger: superseded/reversed rows are kept and flagged.
+ * - No bank passwords, card numbers or provider tokens are stored here. connections only hold a
+ *   reference to an encrypted secret (see src/secrets).
+ */
+import { sql } from "drizzle-orm";
+import {
+  type AnyPgColumn,
+  bigint,
+  boolean,
+  char,
+  check,
+  date,
+  index,
+  integer,
+  jsonb,
+  numeric,
+  pgEnum,
+  pgTable,
+  primaryKey,
+  smallint,
+  text,
+  timestamp,
+  uniqueIndex,
+  uuid,
+} from "drizzle-orm/pg-core";
+
+// ---------------------------------------------------------------------------
+// Enums
+// ---------------------------------------------------------------------------
+
+export const integrationEnum = pgEnum("integration", [
+  "monzo_api", // Monzo Developer API (personal use)
+  "starling_pat", // Starling Personal Access Token
+  "enable_banking", // Open Banking aggregator (Barclays, Amex)
+  "file_import", // CSV / Excel import (fallback for any provider, LemFi statements)
+  "manual", // Manually entered (e.g. LemFi transfer details)
+]);
+
+export const institutionKindEnum = pgEnum("institution_kind", ["bank", "card_issuer", "remittance"]);
+
+export const connectionStatusEnum = pgEnum("connection_status", [
+  "active",
+  "needs_reauth", // consent expired or revoked: user must reconnect
+  "error", // repeated sync failures
+  "disabled",
+]);
+
+export const accountTypeEnum = pgEnum("account_type", [
+  "current",
+  "savings",
+  "credit_card",
+  "flex", // Monzo Flex (instalment credit)
+  "pot", // Monzo pot / Starling space
+  "wallet", // e.g. LemFi currency wallet
+]);
+
+export const txStatusEnum = pgEnum("tx_status", ["pending", "booked", "reversed"]);
+
+/**
+ * What a transaction *is*. Drives every analytics query: only SPENDING_KINDS count as expenditure.
+ * Assigned by the classifier (src/domain/kinds.ts), overridable by the user.
+ */
+export const txKindEnum = pgEnum("tx_kind", [
+  "card_purchase", // debit or credit card purchase (spending)
+  "direct_debit", // bills via DD (spending)
+  "standing_order", // (spending unless it is an internal transfer)
+  "bank_transfer_out", // payment to someone else (spending)
+  "cash_withdrawal", // ATM (spending, shown separately)
+  "fee", // bank/card fees (spending)
+  "interest_charged", // credit interest (spending)
+  "income", // salary and other income
+  "interest_earned",
+  "refund", // reduces spending in the original category
+  "internal_transfer", // between own accounts (not spending)
+  "savings_transfer", // to/from savings, pots, spaces (not spending)
+  "card_repayment", // current account -> credit card (not spending: purchases already counted)
+  "flex_repayment", // current account -> Monzo Flex (not spending)
+  "remittance", // international transfer, e.g. LemFi (tracked separately)
+  "adjustment", // manual balance correction
+  "other",
+]);
+
+export const paymentMethodEnum = pgEnum("payment_method", [
+  "debit_card",
+  "credit_card",
+  "flex",
+  "cash",
+  "bank_transfer",
+  "direct_debit",
+  "other",
+]);
+
+export const categorySourceEnum = pgEnum("category_source", [
+  "user", // set by hand: always wins
+  "rule", // matched a category_rule
+  "provider", // provider's own category (mapped)
+  "ai_review", // imported from an AI review file
+  "ai_api", // future: AI categorisation via API
+  "default",
+]);
+
+export const ruleMatchEnum = pgEnum("rule_match", [
+  "merchant", // exact merchant_id
+  "description_contains",
+  "description_regex",
+  "counterparty", // sort code / account number / payee name
+]);
+
+export const linkTypeEnum = pgEnum("link_type", [
+  "internal_transfer",
+  "savings_transfer",
+  "card_repayment",
+  "flex_repayment",
+  "refund_of", // links a refund to the original purchase
+  "remittance_funding", // bank debit that funded a LemFi transfer
+]);
+
+export const remittancePurposeEnum = pgEnum("remittance_purpose", ["family", "savings", "gift", "other"]);
+
+export const remittanceStatusEnum = pgEnum("remittance_status", [
+  "initiated",
+  "processing",
+  "completed",
+  "failed",
+  "refunded",
+]);
+
+export const syncStatusEnum = pgEnum("sync_status", ["running", "succeeded", "partial", "failed"]);
+
+export const cadenceEnum = pgEnum("cadence", ["weekly", "fortnightly", "monthly", "quarterly", "yearly"]);
+
+const timestamps = {
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+};
+
+// ---------------------------------------------------------------------------
+// Providers, connections, accounts
+// ---------------------------------------------------------------------------
+
+export const institutions = pgTable("institutions", {
+  id: text("id").primaryKey(), // e.g. "monzo", "starling", "barclays", "amex_uk", "lemfi"
+  name: text("name").notNull(),
+  kind: institutionKindEnum("kind").notNull(),
+  integration: integrationEnum("integration").notNull(),
+  ...timestamps,
+});
+
+export const connections = pgTable(
+  "connections",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    institutionId: text("institution_id")
+      .notNull()
+      .references(() => institutions.id),
+    integration: integrationEnum("integration").notNull(),
+    status: connectionStatusEnum("status").notNull().default("active"),
+    /** Key into the encrypted secret store. Never the token itself. */
+    secretRef: text("secret_ref"),
+    consentExpiresAt: timestamp("consent_expires_at", { withTimezone: true }),
+    lastSuccessAt: timestamp("last_success_at", { withTimezone: true }),
+    lastAttemptAt: timestamp("last_attempt_at", { withTimezone: true }),
+    lastError: text("last_error"),
+    consecutiveFailures: integer("consecutive_failures").notNull().default(0),
+    /** Opaque per-provider sync cursor (e.g. last seen transaction id / date). */
+    cursor: jsonb("cursor"),
+    ...timestamps,
+  },
+  (t) => [index("connections_status_idx").on(t.status)],
+);
+
+export const accounts = pgTable(
+  "accounts",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    connectionId: uuid("connection_id")
+      .notNull()
+      .references(() => connections.id),
+    externalId: text("external_id").notNull(),
+    type: accountTypeEnum("type").notNull(),
+    currency: char("currency", { length: 3 }).notNull().default("GBP"),
+    displayName: text("display_name").notNull(),
+    /** Credit cards and Flex: balance is money owed. */
+    isLiability: boolean("is_liability").notNull().default(false),
+    /** Identifiers used to recognise transfers to/from this account (stored masked, e.g. last 4). */
+    sortCode: text("sort_code"),
+    accountNumberLast4: text("account_number_last4"),
+    cardLast4: text("card_last4"),
+    isHidden: boolean("is_hidden").notNull().default(false),
+    closedAt: timestamp("closed_at", { withTimezone: true }),
+    ...timestamps,
+  },
+  (t) => [uniqueIndex("accounts_connection_external_uq").on(t.connectionId, t.externalId)],
+);
+
+export const balanceSnapshots = pgTable(
+  "balance_snapshots",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    accountId: uuid("account_id")
+      .notNull()
+      .references(() => accounts.id),
+    asOf: timestamp("as_of", { withTimezone: true }).notNull(),
+    currentMinor: bigint("current_minor", { mode: "number" }).notNull(),
+    availableMinor: bigint("available_minor", { mode: "number" }),
+    creditLimitMinor: bigint("credit_limit_minor", { mode: "number" }),
+    currency: char("currency", { length: 3 }).notNull(),
+    source: integrationEnum("source").notNull(),
+  },
+  (t) => [uniqueIndex("balance_snapshots_account_asof_uq").on(t.accountId, t.asOf)],
+);
+
+// ---------------------------------------------------------------------------
+// Sync audit and raw provider data
+// ---------------------------------------------------------------------------
+
+export const syncRuns = pgTable(
+  "sync_runs",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    connectionId: uuid("connection_id")
+      .notNull()
+      .references(() => connections.id),
+    trigger: text("trigger").notNull(), // "schedule" | "manual" | "initial" | "import"
+    startedAt: timestamp("started_at", { withTimezone: true }).notNull().defaultNow(),
+    finishedAt: timestamp("finished_at", { withTimezone: true }),
+    status: syncStatusEnum("status").notNull().default("running"),
+    fetchedCount: integer("fetched_count").notNull().default(0),
+    insertedCount: integer("inserted_count").notNull().default(0),
+    updatedCount: integer("updated_count").notNull().default(0),
+    error: text("error"),
+  },
+  (t) => [index("sync_runs_connection_started_idx").on(t.connectionId, t.startedAt)],
+);
+
+export const rawTransactions = pgTable(
+  "raw_transactions",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    accountId: uuid("account_id")
+      .notNull()
+      .references(() => accounts.id),
+    externalId: text("external_id").notNull(),
+    payload: jsonb("payload").notNull(),
+    /** sha256 of the canonical payload: lets us skip unchanged rows cheaply. */
+    payloadHash: text("payload_hash").notNull(),
+    syncRunId: uuid("sync_run_id").references(() => syncRuns.id),
+    firstSeenAt: timestamp("first_seen_at", { withTimezone: true }).notNull().defaultNow(),
+    lastSeenAt: timestamp("last_seen_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex("raw_transactions_account_external_uq").on(t.accountId, t.externalId)],
+);
+
+export const importFiles = pgTable("import_files", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  accountId: uuid("account_id").references(() => accounts.id),
+  kind: text("kind").notNull(), // "barclays_csv" | "amex_csv" | "lemfi_xlsx" | "ai_review_results" ...
+  fileName: text("file_name").notNull(),
+  sha256: text("sha256").notNull().unique(), // the same file can't be imported twice
+  rowCount: integer("row_count").notNull().default(0),
+  importedAt: timestamp("imported_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+// ---------------------------------------------------------------------------
+// Categories, merchants, rules
+// ---------------------------------------------------------------------------
+
+export const categories = pgTable(
+  "categories",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    parentId: uuid("parent_id").references((): AnyPgColumn => categories.id),
+    slug: text("slug").notNull().unique(), // stable key used by rules and AI review exports
+    name: text("name").notNull(),
+    /** false for transfers, savings, repayments, income: excluded from spending totals. */
+    isSpending: boolean("is_spending").notNull().default(true),
+    isSystem: boolean("is_system").notNull().default(false),
+    color: text("color"),
+    icon: text("icon"),
+    sortOrder: smallint("sort_order").notNull().default(0),
+    archivedAt: timestamp("archived_at", { withTimezone: true }),
+    ...timestamps,
+  },
+  (t) => [index("categories_parent_idx").on(t.parentId)],
+);
+
+export const merchants = pgTable("merchants", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  /** Normalised key, e.g. "tesco" for "TESCO STORES 3291 LONDON". */
+  normalisedKey: text("normalised_key").notNull().unique(),
+  displayName: text("display_name").notNull(),
+  defaultCategoryId: uuid("default_category_id").references(() => categories.id),
+  logoUrl: text("logo_url"),
+  ...timestamps,
+});
+
+export const categoryRules = pgTable(
+  "category_rules",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    matchType: ruleMatchEnum("match_type").notNull(),
+    pattern: text("pattern").notNull(),
+    merchantId: uuid("merchant_id").references(() => merchants.id),
+    /** Optional narrowing conditions. */
+    accountId: uuid("account_id").references(() => accounts.id),
+    minAmountMinor: bigint("min_amount_minor", { mode: "number" }),
+    maxAmountMinor: bigint("max_amount_minor", { mode: "number" }),
+    direction: text("direction"), // "in" | "out" | null
+    categoryId: uuid("category_id")
+      .notNull()
+      .references(() => categories.id),
+    /** Optional kind override, e.g. mark payee "Mum" as remittance or a sort code as internal_transfer. */
+    setKind: txKindEnum("set_kind"),
+    priority: integer("priority").notNull().default(100), // lower runs first; user rules < learned rules
+    source: categorySourceEnum("source").notNull(),
+    hitCount: integer("hit_count").notNull().default(0),
+    lastHitAt: timestamp("last_hit_at", { withTimezone: true }),
+    isEnabled: boolean("is_enabled").notNull().default(true),
+    ...timestamps,
+  },
+  (t) => [index("category_rules_priority_idx").on(t.isEnabled, t.priority)],
+);
+
+// ---------------------------------------------------------------------------
+// The ledger
+// ---------------------------------------------------------------------------
+
+export const transactions = pgTable(
+  "transactions",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    accountId: uuid("account_id")
+      .notNull()
+      .references(() => accounts.id),
+    /** Provider id, or "hash:<sha256>" for providers/imports without stable ids. */
+    externalId: text("external_id").notNull(),
+    rawTransactionId: uuid("raw_transaction_id").references(() => rawTransactions.id),
+    status: txStatusEnum("status").notNull(),
+    /** When the money moved (card authorisation time where available). */
+    occurredAt: timestamp("occurred_at", { withTimezone: true }).notNull(),
+    /** Settlement date from the provider, if different. */
+    bookedOn: date("booked_on"),
+    /** Local (Europe/London) calendar day used for daily totals. */
+    localDate: date("local_date").notNull(),
+    amountMinor: bigint("amount_minor", { mode: "number" }).notNull(), // signed
+    currency: char("currency", { length: 3 }).notNull(),
+    /** For foreign-currency card spend: the original amount. */
+    originalAmountMinor: bigint("original_amount_minor", { mode: "number" }),
+    originalCurrency: char("original_currency", { length: 3 }),
+    descriptionRaw: text("description_raw").notNull(),
+    description: text("description").notNull(), // cleaned
+    counterparty: text("counterparty"),
+    merchantId: uuid("merchant_id").references(() => merchants.id),
+    providerCategory: text("provider_category"),
+    kind: txKindEnum("kind").notNull().default("other"),
+    kindSource: categorySourceEnum("kind_source").notNull().default("default"),
+    paymentMethod: paymentMethodEnum("payment_method").notNull().default("other"),
+    categoryId: uuid("category_id").references(() => categories.id),
+    categorySource: categorySourceEnum("category_source").notNull().default("default"),
+    categoryRuleId: uuid("category_rule_id").references(() => categoryRules.id),
+    /** True when the categoriser wants a review (included in the AI review export). */
+    needsReview: boolean("needs_review").notNull().default(true),
+    notes: text("notes"),
+    recurringSeriesId: uuid("recurring_series_id").references((): AnyPgColumn => recurringSeries.id),
+    /** A pending row replaced by its booked row keeps history and points here. */
+    supersededById: uuid("superseded_by_id").references((): AnyPgColumn => transactions.id),
+    /** Fallback-dedup fingerprint (account, date, amount, normalised description). */
+    fingerprint: text("fingerprint").notNull(),
+    ...timestamps,
+  },
+  (t) => [
+    uniqueIndex("transactions_account_external_uq").on(t.accountId, t.externalId),
+    index("transactions_local_date_idx").on(t.localDate),
+    index("transactions_account_date_idx").on(t.accountId, t.occurredAt),
+    index("transactions_category_date_idx").on(t.categoryId, t.localDate),
+    index("transactions_fingerprint_idx").on(t.fingerprint),
+    index("transactions_needs_review_idx")
+      .on(t.needsReview)
+      .where(sql`${t.needsReview} = true`),
+    check("transactions_amount_nonzero", sql`${t.amountMinor} <> 0`),
+  ],
+);
+
+export const transactionSplits = pgTable(
+  "transaction_splits",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    transactionId: uuid("transaction_id")
+      .notNull()
+      .references(() => transactions.id, { onDelete: "cascade" }),
+    categoryId: uuid("category_id")
+      .notNull()
+      .references(() => categories.id),
+    amountMinor: bigint("amount_minor", { mode: "number" }).notNull(), // same sign as parent; sum must equal parent
+    notes: text("notes"),
+  },
+  (t) => [index("transaction_splits_tx_idx").on(t.transactionId)],
+);
+
+export const tags = pgTable("tags", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  name: text("name").notNull().unique(),
+  color: text("color"),
+});
+
+export const transactionTags = pgTable(
+  "transaction_tags",
+  {
+    transactionId: uuid("transaction_id")
+      .notNull()
+      .references(() => transactions.id, { onDelete: "cascade" }),
+    tagId: uuid("tag_id")
+      .notNull()
+      .references(() => tags.id, { onDelete: "cascade" }),
+  },
+  (t) => [primaryKey({ columns: [t.transactionId, t.tagId] })],
+);
+
+/** Pairs both legs of a movement between your own accounts, a repayment, or a refund. */
+export const transactionLinks = pgTable(
+  "transaction_links",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    fromTransactionId: uuid("from_transaction_id")
+      .notNull()
+      .references(() => transactions.id),
+    /** Null when the other leg isn't visible to us (e.g. LemFi side, or a card we don't sync). */
+    toTransactionId: uuid("to_transaction_id").references(() => transactions.id),
+    linkType: linkTypeEnum("link_type").notNull(),
+    confidence: numeric("confidence", { precision: 3, scale: 2 }).notNull(), // 0.00 - 1.00
+    source: categorySourceEnum("source").notNull(), // "rule" when auto-matched, "user" when confirmed
+    ...timestamps,
+  },
+  (t) => [
+    uniqueIndex("transaction_links_from_uq").on(t.fromTransactionId, t.linkType),
+    index("transaction_links_to_idx").on(t.toTransactionId),
+  ],
+);
+
+// ---------------------------------------------------------------------------
+// Remittances (LemFi)
+// ---------------------------------------------------------------------------
+
+export const remittances = pgTable("remittances", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  /** The bank debit that funded the transfer (kind = remittance). */
+  fundingTransactionId: uuid("funding_transaction_id")
+    .references(() => transactions.id)
+    .unique(),
+  provider: text("provider").notNull().default("lemfi"),
+  providerReference: text("provider_reference").unique(),
+  sentAt: timestamp("sent_at", { withTimezone: true }).notNull(),
+  sendAmountMinor: bigint("send_amount_minor", { mode: "number" }).notNull(), // GBP pence
+  sendCurrency: char("send_currency", { length: 3 }).notNull().default("GBP"),
+  feeMinor: bigint("fee_minor", { mode: "number" }).notNull().default(0),
+  receiveAmountMinor: bigint("receive_amount_minor", { mode: "number" }), // PKR paisa
+  receiveCurrency: char("receive_currency", { length: 3 }).notNull().default("PKR"),
+  /** PKR per 1 GBP as quoted by the provider. */
+  fxRate: numeric("fx_rate", { precision: 14, scale: 6 }),
+  recipientName: text("recipient_name"),
+  purpose: remittancePurposeEnum("purpose").notNull().default("family"),
+  status: remittanceStatusEnum("status").notNull().default("completed"),
+  source: text("source").notNull(), // "manual" | "lemfi_xlsx"
+  notes: text("notes"),
+  ...timestamps,
+});
+
+// ---------------------------------------------------------------------------
+// Budgets and recurring payments (Phase 4, defined now so the model is stable)
+// ---------------------------------------------------------------------------
+
+export const budgets = pgTable(
+  "budgets",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    categoryId: uuid("category_id")
+      .notNull()
+      .references(() => categories.id),
+    /** First day of the month the budget applies to; null month = default for every month. */
+    month: date("month"),
+    amountMinor: bigint("amount_minor", { mode: "number" }).notNull(),
+    alertAtPercent: smallint("alert_at_percent").notNull().default(80),
+    ...timestamps,
+  },
+  (t) => [uniqueIndex("budgets_category_month_uq").on(t.categoryId, t.month)],
+);
+
+export const recurringSeries = pgTable("recurring_series", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  merchantId: uuid("merchant_id").references(() => merchants.id),
+  accountId: uuid("account_id").references(() => accounts.id),
+  name: text("name").notNull(),
+  cadence: cadenceEnum("cadence").notNull(),
+  expectedAmountMinor: bigint("expected_amount_minor", { mode: "number" }).notNull(),
+  amountToleranceMinor: bigint("amount_tolerance_minor", { mode: "number" }).notNull().default(0),
+  lastSeenOn: date("last_seen_on"),
+  nextExpectedOn: date("next_expected_on"),
+  isSubscription: boolean("is_subscription").notNull().default(false),
+  isActive: boolean("is_active").notNull().default(true),
+  confirmedByUser: boolean("confirmed_by_user").notNull().default(false),
+  ...timestamps,
+});
+
+// ---------------------------------------------------------------------------
+// AI review batches (file-based AI categorisation, no API key needed)
+// ---------------------------------------------------------------------------
+
+export const reviewBatches = pgTable("review_batches", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  exportedAt: timestamp("exported_at", { withTimezone: true }).notNull().defaultNow(),
+  transactionCount: integer("transaction_count").notNull(),
+  importedAt: timestamp("imported_at", { withTimezone: true }),
+  appliedCount: integer("applied_count").notNull().default(0),
+  rulesCreated: integer("rules_created").notNull().default(0),
+});

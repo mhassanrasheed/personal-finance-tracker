@@ -1,0 +1,32 @@
+node_modules/
+.next/
+dist/
+coverage/
+.env
+.env.*
+!.env.example
+*.log
+backups/
+
+# Secrets and keys
+secrets/
+*.pem
+*.key
+*.p12
+*.pfx
+
+# Real financial data: never commit
+imports/
+exports/
+statements/
+private-data/
+*.csv
+*.xlsx
+*.xls
+*.ofx
+*.qif
+*.qfx
+*.pdf
+*.dump
+*.sql.gz
+!test/fixtures/synthetic/**

@@ -1,0 +1,164 @@
+# Architecture (Phase 2)
+
+Status: draft for review. Decisions from Phase 1 (15 Dec 2026):
+
+- Runs locally on the owner's laptop (Docker Compose for Postgres, Node for app and worker).
+- Monzo: Monzo Developer API. Starling: Personal Access Token.
+- Barclays and Amex: Enable Banking restricted mode (free, own accounts). CSV import is the fallback. No paid aggregator.
+- LemFi: detect the bank debit automatically, then complete the details in a short form (Excel statement import is optional).
+- AI: an AI assistant categorises transactions through export/import files. An API-based categoriser can be added later behind the same interface.
+
+## 1. Components
+
+```
+providers ──► sync worker ──► Postgres ledger ◄── Next.js web app ◄── you
+(adapters)    (pg-boss jobs)   (single source        (dashboard, review,
+                               of truth)              imports, settings)
+                    │
+                    └─► categoriser: rules → (AI review export/import | AI API later)
+```
+
+- **Web app** (Next.js, App Router): UI and server actions. It only reads and writes the ledger. Long work is never done in a request; it queues a job.
+- **Worker** (Node process, pg-boss): runs syncs, imports, classification, transfer matching, recurring detection and alerts.
+- **Postgres**: the ledger plus the pg-boss job tables. Nothing else is needed (no Redis).
+- **Secret store**: provider tokens encrypted with AES-256-GCM. The master key is in `.env` (`SECRETS_MASTER_KEY`), never in the database. `connections.secret_ref` points at the ciphertext row.
+
+## 2. Folder structure
+
+```
+personal-finance-tracker/
+├── docs/                      architecture, setup, provider notes
+├── drizzle/                   generated SQL migrations (committed)
+├── src/
+│   ├── app/                   Next.js routes (Milestone 1+)
+│   │   ├── (dashboard)/       overview, daily, trends
+│   │   ├── transactions/      list, search, edit, split
+│   │   ├── accounts/          connections, sync status, reconnect
+│   │   ├── review/            AI review export/import, low-confidence items
+│   │   └── settings/          categories, rules, budgets
+│   ├── db/                    schema.ts, client, seed data
+│   ├── domain/                pure logic: money, kinds, fingerprint, transfer matching
+│   ├── providers/             one folder per adapter + types.ts contract
+│   │   ├── monzo/
+│   │   ├── starling/
+│   │   ├── enable-banking/    Barclays, Amex
+│   │   └── importers/         barclays-csv, amex-csv, monzo-csv, starling-csv, lemfi-xlsx
+│   ├── sync/                  engine: fetch → raw → normalise → upsert → post-process
+│   ├── categorisation/        rules engine, merchant cleaning, AI review file format, (api/ later)
+│   ├── secrets/               encryption helpers
+│   └── worker/                job definitions and schedules
+└── test/                      unit tests + integration tests on real Postgres (PGlite)
+```
+
+Rule of thumb: `domain/` and `categorisation/` are pure functions with no I/O, so they are tested exhaustively. Adapters are tested against recorded provider responses.
+
+## 3. Data model
+
+The schema is in `src/db/schema.ts`; the SQL is in `drizzle/0000_init.sql`. Key decisions:
+
+| Decision | Why |
+| --- | --- |
+| Money as integer pence (`bigint`) plus currency code | No rounding errors |
+| Signed amounts: negative = out | One column, simple sums |
+| `raw_transactions` keeps every provider payload | Re-normalise later without re-fetching (Monzo only gives full history once) |
+| Unique `(account_id, external_id)` on transactions | Re-syncing is idempotent: upsert, never insert twice |
+| `local_date` (Europe/London) stored on each row | "Today's spending" is a cheap indexed query and is correct around midnight and BST changes |
+| `kind` separate from `category` | Kind decides whether it is spending at all; category says what it was spent on |
+| `transaction_links` for both legs of a move | Transfers and repayments are explicit and reviewable, never hidden by guesswork in a query |
+| Nothing hard-deleted | Pending rows are superseded and reversals are flagged, so history is preserved |
+
+### Transaction kinds
+
+| Kind | Counts as spending? | Typical source |
+| --- | --- | --- |
+| card_purchase, direct_debit, standing_order, bank_transfer_out, fee, interest_charged | Yes | All accounts |
+| cash_withdrawal | Yes, shown as cash | ATM |
+| refund | Reduces spending in the original category | Merchant refunds |
+| income, interest_earned | Income | Salary into Barclays |
+| internal_transfer, savings_transfer | No | Moves between your accounts, pots, spaces |
+| card_repayment, flex_repayment | No (debt repayment) | Paying Amex or Monzo Flex |
+| remittance | No, its own section | Payments to LemFi |
+
+Daily view groups spending kinds by `payment_method` (debit card, credit card, Flex, cash) and lists the non-spending movements separately, so you can see them without double counting.
+
+## 4. Ingestion pipeline (idempotent)
+
+For each account, each sync:
+
+1. **Fetch** from the adapter with an overlap window (last cursor minus 10 days) so late-posting and pending changes are picked up.
+2. **Store raw**: upsert into `raw_transactions` by `(account_id, external_id)`. Skip the rest if `payload_hash` has not changed.
+3. **Normalise**: clean description, resolve merchant, compute `local_date`, `payment_method`, and `fingerprint`.
+4. **Upsert** into `transactions` by `(account_id, external_id)`. For sources without stable ids (CSV, some Open Banking feeds) `external_id = "hash:" + sha256(account, date, amount, normalised description, occurrence index)`. The occurrence index makes two identical coffees on the same day distinct.
+5. **Pending to booked**: when a booked row arrives with a new id, look for a pending row on the same account with the same amount (±0 for GBP, ±2% for FX), similar description and date within 7 days. Mark the pending row `superseded_by_id` and exclude it from totals.
+6. **Reversals**: a pending row that disappears from the provider for 2 consecutive syncs past the overlap window becomes `reversed`.
+7. **Cross-source duplicates**: if a CSV import overlaps live sync for the same account, the `fingerprint` index catches it and the import row is skipped.
+8. **Post-process** (in this order): classify kind, then match transfers, then categorise, then detect recurring.
+
+## 5. Transfer and repayment detection
+
+Run after each sync over the last 10 days of unlinked rows:
+
+1. **Own-account counterparty**: if the description or counterparty contains the sort code and last 4 digits of another of your accounts, or a known payee name (your own name, "MONZO", "STARLING"), it is a candidate.
+2. **Pair matching**: an outflow on account A and an inflow on account B with the same absolute amount, within 3 days, where A ≠ B. Score on amount (exact), date gap, and counterparty hints. A score of 0.9 or higher links automatically; 0.6 to 0.9 is linked but flagged for review.
+3. **Credit card repayments**: an outflow to "AMERICAN EXPRESS" / "AMEX" from a current account, paired with an inflow on the Amex account, becomes `card_repayment` on both legs. If the Amex leg is not visible (Amex not connected), the outflow alone is still `card_repayment` by rule.
+4. **Monzo Flex repayments**: Flex repayments come out of the Monzo current account; they are matched by Monzo's own transaction metadata and description and become `flex_repayment`. Flex purchases are counted once, at purchase time.
+5. **Savings**: Monzo pot and Starling space movements are `savings_transfer`.
+6. **Remittances**: outflows to LemFi (counterparty or rule) become `remittance` and create a `remittances` row waiting for details (PKR, rate, fee, recipient, purpose).
+
+Every link can be confirmed or broken by you in the UI, and a broken link becomes a user rule so it doesn't happen again.
+
+## 6. Categorisation engine
+
+Pipeline for each transaction, stopping at the first confident answer:
+
+1. **User override**: `category_source = user` is never changed automatically.
+2. **Kind-implied category**: transfers, repayments, savings, income and remittances get their fixed categories.
+3. **Rules** in priority order: user rules (priority 10), then learned rules (priority 100). Match on merchant, description contains or regex, counterparty, with optional account, amount range and direction.
+4. **Merchant default**: the merchant's `default_category_id`, learned from your history (majority category with at least 3 uses).
+5. **Provider category mapping**: Monzo and Starling categories mapped to ours (for example Monzo `eating_out` → `eating-out`).
+6. **Otherwise**: category `other`, `needs_review = true`.
+
+**Learning from corrections:** when you change a category, the app offers "apply to all from this merchant". Accepting creates a user rule and re-categorises past rows that weren't set by hand.
+
+**AI review files:** the Review page exports all `needs_review` rows to a JSON file (`src/categorisation/ai-review-format.ts`). The file includes the allowed category slugs and instructions, so you only need to ask the assistant to "categorise this file". Importing the result applies each answer, creates learned rules for answers with `createRule: true`, and stores any insights. Answers below 0.8 confidence stay flagged. An API-based categoriser can later use the same request and response shapes.
+
+## 7. Sync and background jobs
+
+| Job | Schedule | Notes |
+| --- | --- | --- |
+| `sync:monzo`, `sync:starling` | Every 2 hours while running, and on app start | No unattended rate limit documented beyond normal API limits |
+| `sync:enable-banking` | Every 6 hours, max 4 unattended per day per consent | Open Banking limit; manual refresh while you're using the app doesn't count as unattended |
+| `sync:manual` | On "Refresh" | Debounced: one per connection per 5 minutes |
+| `post-process` | After every sync or import | Kind, transfers, categories, recurring |
+| `consent:check` | Daily | Warns 14 days before consent expiry; sets `needs_reauth` on failure |
+| `recurring:detect` | Daily | Phase 4 |
+| `alerts:budget` | After post-process | Phase 4 |
+| `backup` | Nightly | `pg_dump`, encrypted, to a folder you choose |
+
+Because the laptop sleeps, schedules are "catch-up" schedules: on wake, the worker runs any job whose last success is older than its interval. Retries use exponential backoff (1, 5, 30 minutes). `ReauthRequiredError` is never retried; it marks the connection and shows a Reconnect button. Each run writes a `sync_runs` row, which is what the accounts page shows as "last synced".
+
+**Monzo first sync:** Monzo returns full history only within 5 minutes of authorising. The OAuth callback queues an `initial` sync job with top priority that pages through all history before doing anything else.
+
+## 8. Security
+
+- Read-only scopes everywhere (Monzo read, Starling `account:read`, `balance:read`, `transaction:read`, Open Banking AIS only).
+- Tokens encrypted at rest; master key only in `.env`, which is git-ignored.
+- Single user with passkey login. The app binds to `localhost` only.
+- No card numbers, CVVs, or bank passwords are ever requested or stored. Account numbers are stored masked (last 4 digits).
+- Backups are encrypted before leaving the database container.
+
+## 9. What you will need to set up (Milestone 2)
+
+| Provider | What to create | Where |
+| --- | --- | --- |
+| Monzo | A confidential OAuth client with redirect `http://localhost:3000/api/connect/monzo/callback` | developers.monzo.com |
+| Starling | A Personal Access Token with read scopes | Starling developer portal |
+| Enable Banking | An application in restricted mode, with your Barclays and Amex accounts linked | enablebanking.com control panel |
+
+I will confirm the exact steps for each when we get to Milestone 2, including whether Enable Banking lists UK Barclays and Amex.
+
+## 10. Open items to verify during build
+
+- Whether the Monzo API returns a Flex account and balance for your account.
+- Enable Banking coverage of Barclays UK and Amex UK, and their consent length.
+- Whether Open Banking feeds for Barclays and Amex include pending transactions.
