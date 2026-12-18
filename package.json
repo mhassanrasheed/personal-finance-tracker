@@ -19,6 +19,7 @@
     "db:seed": "tsx scripts/db-seed.ts",
     "db:setup": "npm run db:migrate && npm run db:seed",
     "import": "tsx scripts/import-statement.ts",
+    "sync:due": "tsx scripts/sync-due.ts",
     "check:secrets": "secretlint \"**/*\" && node scripts/check-private-data.mjs --all",
     "prepare": "simple-git-hooks"
   },

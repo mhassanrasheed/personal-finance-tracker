@@ -50,7 +50,7 @@ function target(file: string, spec: string): string | null {
 }
 
 /** Files at the top of src that Next.js requires there; they belong to the app layer. */
-const APP_ROOT_FILES = ["proxy.ts"];
+const APP_ROOT_FILES = ["proxy.ts", "instrumentation.ts"];
 
 function layerOf(path: string): Layer | null {
   const rel = relative(src, path);

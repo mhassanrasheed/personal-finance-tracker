@@ -37,3 +37,4 @@ export {
   STARLING_SCOPES,
   StarlingAdapter,
 } from "./providers";
+export { DrizzleScheduleRepository } from "./scheduling";

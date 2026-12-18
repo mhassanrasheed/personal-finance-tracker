@@ -10,5 +10,6 @@ export interface ConnectionSummary {
   lastSuccessAt: Date | null;
   lastAttemptAt: Date | null;
   lastError: string | null;
+  consecutiveFailures: number;
   accounts: { id: string; displayName: string; type: string; balanceMinor: number | null; currency: string; isLiability: boolean }[];
 }

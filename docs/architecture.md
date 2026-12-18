@@ -2,7 +2,7 @@
 
 Status: draft for review. Decisions from Phase 1 (15 Dec 2026):
 
-- Runs locally on the owner's laptop (Docker Compose for Postgres, Node for app and worker).
+- Runs locally on the owner's laptop (Postgres plus the Next.js app, which also runs background syncs).
 - Monzo: Monzo Developer API. Starling: Personal Access Token.
 - Barclays and Amex: Enable Banking restricted mode (free, own accounts). CSV import is the fallback. No paid aggregator.
 - LemFi: detect the bank debit automatically, then complete the details in a short form (Excel statement import is optional).
@@ -172,18 +172,21 @@ Pipeline for each transaction, stopping at the first confident answer:
 
 ## 7. Sync and background jobs
 
-| Job | Schedule | Notes |
-| --- | --- | --- |
-| `sync:monzo`, `sync:starling` | Every 2 hours while running, and on app start | No unattended rate limit documented beyond normal API limits |
-| `sync:enable-banking` | Every 6 hours, max 4 unattended per day per consent | Open Banking limit; manual refresh while you're using the app doesn't count as unattended |
-| `sync:manual` | On "Refresh" | Debounced: one per connection per 5 minutes |
-| `post-process` | After every sync or import | Kind, transfers, categories, recurring |
-| `consent:check` | Daily | Warns 14 days before consent expiry; sets `needs_reauth` on failure |
-| `recurring:detect` | Daily | Phase 4 |
-| `alerts:budget` | After post-process | Phase 4 |
-| `backup` | Nightly | `pg_dump`, encrypted, to a folder you choose |
+**Background sync (built).** There is no separate worker process yet: the app server starts a timer when it boots (`src/instrumentation.ts` → `src/features/background-sync`). Every 15 minutes it asks the domain which connections are due (`src/domain/scheduling`) and syncs them one at a time with the trigger `schedule`.
 
-Because the laptop sleeps, schedules are "catch-up" schedules: on wake, the worker runs any job whose last success is older than its interval. Retries use exponential backoff (1, 5, 30 minutes). `ReauthRequiredError` is never retried; it marks the connection and shows a Reconnect button. Each run writes a `sync_runs` row, which is what the accounts page shows as "last synced".
+| Integration | Interval | Notes |
+| --- | --- | --- |
+| Monzo, Starling | Every 4 hours | No unattended limit documented beyond normal API limits |
+| Enable Banking | Every 6 hours | Open Banking allows about 4 unattended refreshes a day per consent |
+| CSV import, manual | Never | Nothing to fetch |
+
+- **Catch-up:** "due" means the last sync is older than the interval, so after the laptop sleeps or the app is closed, the first check (30 seconds after start) syncs everything that is overdue.
+- **Backoff:** after a failure the wait doubles (4 h, 8 h, 16 h…), capped at 24 hours. `needs_reauth` connections are never synced automatically; they show a Reconnect button. Connections that have never synced are left to their connect flow (Monzo waits for in-app approval).
+- **One at a time:** before syncing, the scheduler claims the connection with a single conditional UPDATE of `last_attempt_at`, so two app servers never sync the same bank at once.
+- **Off switch and cron:** `BACKGROUND_SYNC=off` in `.env` disables the timer; `npm run sync:due` runs one pass and exits (for cron or launchd).
+- Each run writes a `sync_runs` row. The Accounts page shows the last sync and the next automatic one.
+
+Planned later, possibly moving to a pg-boss worker: post-processing after each sync, a daily consent check, recurring detection, budget alerts and nightly encrypted backups.
 
 **Monzo first sync:** Monzo returns full history only within 5 minutes of authorising. The OAuth callback queues an `initial` sync job with top priority that pages through all history before doing anything else.
 

@@ -31,6 +31,7 @@ npm run dev                   # open http://localhost:3000 and create your passk
 | `npm run db:seed` | Add the supported banks and default categories (safe to re-run; keeps your edits) |
 | `npm run db:setup` | `db:migrate` then `db:seed` |
 | `npm run import -- file.csv` | Import a Monzo, Starling, Barclays or Amex CSV export (safe to re-run) |
+| `npm run sync:due` | Sync every connected bank that is due, then exit (the app also does this by itself) |
 
 ## Connecting banks
 
@@ -38,7 +39,9 @@ Open **Accounts** in the app. For Starling, create a personal access token in th
 
 For Monzo, create a confidential OAuth client at developers.monzo.com with redirect URL `http://localhost:3000/api/connect/monzo/callback`, put its id and secret in `.env` (`MONZO_CLIENT_ID`, `MONZO_CLIENT_SECRET`), restart the app and press **Connect Monzo**. After signing in, approve access in the Monzo app and press **Finish connecting** within 5 minutes to get your full history. Accounts you imported from Monzo CSVs are taken over without duplicates.
 
-For Barclays and American Express, run the app over HTTPS (`npm run dev:https`, which makes a locally trusted certificate with mkcert, and `APP_ORIGIN=https://localhost:3000` in `.env`), because Enable Banking only accepts https redirect URLs. Then register an application in the Enable Banking Control Panel (restricted production mode, redirect URL `https://localhost:3000/api/connect/enable-banking/callback`), save its `.pem` key in `secrets/` (git-ignored), set `ENABLE_BANKING_APP_ID` and `ENABLE_BANKING_PRIVATE_KEY_PATH` in `.env`, restart, and press **Connect Barclays** or **Connect American Express**. Your CSV history is kept; the live connection takes over from the day after your last import. Bank consent lasts up to 90 days, then you reconnect.
+For Barclays and American Express, run the app over HTTPS (`npm run dev:https`, which makes a locally trusted certificate with mkcert, and `APP_ORIGIN=https://localhost:3000` in `.env`), because Enable Banking only accepts https redirect URLs. Then register an application in the Enable Banking Control Panel (restricted production mode, redirect URL `https://localhost:3000/api/connect/enable-banking/callback`), save its `.pem` key in `secrets/` (git-ignored), set `ENABLE_BANKING_APP_ID` and `ENABLE_BANKING_PRIVATE_KEY_PATH` in `.env`, restart, and press **Connect Barclays** or **Connect American Express**. Your CSV history is kept; the live connection takes over from the day after your last import. Bank consent lasts up to 90 days, then you reconnect. Enable Banking's free mode only activates for banks in the EU/EEA, so for UK banks this route needs a paid plan; until then import their CSV exports.
+
+While the app is running it syncs connected banks in the background (Monzo and Starling every 4 hours) and catches up after your laptop has been asleep. The Accounts page shows the next automatic sync. Set `BACKGROUND_SYNC=off` in `.env` to turn this off.
 
 ## Importing bank exports
 

@@ -2,6 +2,7 @@ import { Money, PageHeader } from "@/components/ui";
 import { Link2 } from "lucide-react";
 import { STARLING_SCOPES } from "@/data";
 import type { ConnectionSummary } from "@/domain/connections";
+import { nextSyncAt } from "@/domain/scheduling";
 import { loadConnections } from "../server/queries";
 import { ENABLE_BANKING_BANKS, enableBankingReady, monzoConfigFromEnv } from "../server/deps";
 import { ConnectionActions } from "./connection-actions";
@@ -143,6 +144,7 @@ function ConnectionCard({ connection: c }: { connection: ConnectionSummary }) {
   const live = c.status !== "disabled";
   const awaitingApproval = c.integration === "monzo_api" && c.status === "active" && !c.lastSuccessAt;
   const status = awaitingApproval ? STATUS.awaiting! : (STATUS[c.status] ?? STATUS.error!);
+  const next = nextSyncAt(c);
   return (
     <section className="rounded-2xl border border-zinc-200 bg-white p-6 dark:border-zinc-800 dark:bg-zinc-900">
       <div className="flex flex-wrap items-start justify-between gap-4">
@@ -153,7 +155,8 @@ function ConnectionCard({ connection: c }: { connection: ConnectionSummary }) {
           </h2>
           <p className="mt-1 text-xs text-zinc-500">
             {c.lastSuccessAt ? `Last synced ${timeFormat.format(c.lastSuccessAt)}` : "Not synced yet"}
-            {c.lastError && c.status !== "active" ? ` · ${c.lastError}` : ""}
+            {c.lastError && (c.status !== "active" || c.consecutiveFailures > 0) ? ` · ${c.lastError}` : ""}
+            {next ? ` · Next automatic sync ${timeFormat.format(next)}` : ""}
           </p>
         </div>
         <ConnectionActions connectionId={c.id} integration={c.integration} canSync={live && !awaitingApproval} canDisconnect={live} />

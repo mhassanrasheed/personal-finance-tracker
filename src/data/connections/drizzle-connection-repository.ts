@@ -18,6 +18,7 @@ export class DrizzleConnectionRepository implements ConnectionRepository {
         lastSuccessAt: connections.lastSuccessAt,
         lastAttemptAt: connections.lastAttemptAt,
         lastError: connections.lastError,
+        consecutiveFailures: connections.consecutiveFailures,
       })
       .from(connections)
       .innerJoin(institutions, eq(institutions.id, connections.institutionId))
