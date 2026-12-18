@@ -32,6 +32,10 @@ npm run dev                   # open http://localhost:3000 and create your passk
 | `npm run db:setup` | `db:migrate` then `db:seed` |
 | `npm run import -- file.csv` | Import a Monzo, Starling, Barclays or Amex CSV export (safe to re-run) |
 
+## Connecting banks
+
+Open **Accounts** in the app. For Starling, create a personal access token in the Starling developer portal (Personal Access) with only the read permissions listed on the page, and paste it there. It is checked with Starling, stored encrypted, and the last year of transactions is synced. Use **Sync now** to refresh and **Disconnect** to delete the stored token. Monzo, Barclays and Amex live connections are coming next; until then use CSV import.
+
 ## Importing bank exports
 
 Download a CSV from your bank and run `npm run import -- ~/Downloads/export.csv`. The bank is detected from the file's columns. Re-importing the same file, or a later export that overlaps an earlier one, never creates duplicates.

@@ -189,7 +189,7 @@ Because the laptop sleeps, schedules are "catch-up" schedules: on wake, the work
 
 ## 8. Security
 
-- Read-only scopes everywhere (Monzo read, Starling `account:read`, `balance:read`, `transaction:read`, Open Banking AIS only).
+- Read-only scopes everywhere (Monzo read, Starling `account:read`, `account-list:read`, `account-identifier:read`, `balance:read`, `transaction:read`, Open Banking AIS only).
 - Tokens encrypted at rest (see below); master key only in `.env`, which is git-ignored.
 - Single user with passkey login (see below). The app binds to `127.0.0.1` only.
 - No card numbers, CVVs, or bank passwords are ever requested or stored. Account numbers are stored masked (last 4 digits).
@@ -204,6 +204,13 @@ Because the laptop sleeps, schedules are "catch-up" schedules: on wake, the work
 - **Two checks:** `src/proxy.ts` sends signed-out visitors to `/login`, and the signed-in layout checks the session again on the server (`requireSession`), so a routing mistake alone can't expose data.
 - **Passkeys are tied to the host name** in `APP_ORIGIN` (`localhost` by default). Open the app at that exact address.
 - After sign-in the app only redirects to paths inside itself, never to another site.
+
+### Connecting a bank
+
+- **Starling** (`src/data/providers/starling`): you paste a personal access token on the Accounts page. `connectWithCredentials` (`src/domain/connections`) first lists accounts with it, so a mistyped or under-permissioned token is rejected and never stored. Only then is it encrypted and saved, and an initial sync runs (365 days, in 90-day feed windows because Starling refuses long ones).
+- Connecting the same bank again replaces the token on the existing connection and deletes the old one, so history stays on the same accounts.
+- **Disconnect** deletes the stored token and stops syncing. Transactions already stored stay.
+- The token field is a password field, is never echoed back, and errors shown on the page are generic. Provider HTTP errors carry only the status code.
 
 ### Token encryption
 
@@ -220,7 +227,7 @@ Provider tokens go through the `CredentialStore` port (`src/domain/ports/credent
 | Provider | What to create | Where |
 | --- | --- | --- |
 | Monzo | A confidential OAuth client with redirect `http://localhost:3000/api/connect/monzo/callback` | developers.monzo.com |
-| Starling | A Personal Access Token with read scopes | Starling developer portal |
+| Starling | A Personal Access Token with the five read scopes above, pasted on the Accounts page (done in batch 2) | Starling developer portal, Personal Access |
 | Enable Banking | An application in restricted mode, with your Barclays and Amex accounts linked | enablebanking.com control panel |
 
 I will confirm the exact steps for each when we get to Milestone 2, including whether Enable Banking lists UK Barclays and Amex.

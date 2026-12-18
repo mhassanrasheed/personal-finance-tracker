@@ -1,0 +1,61 @@
+import { randomBytes } from "node:crypto";
+import { beforeEach, describe, expect, it } from "vitest";
+import { DrizzleConnectionRepository } from "../../src/data/connections";
+import type { Database } from "../../src/data/db/client";
+import { accounts, balanceSnapshots, connections, institutions } from "../../src/data/db/schema";
+import { EncryptedCredentialStore } from "../../src/data/encryption/encrypted-credential-store";
+import { DrizzleReferenceDataRepository } from "../../src/data/repositories/drizzle-reference-data-repository";
+import { connectWithCredentials, disconnect } from "../../src/domain/connections";
+import type { ProviderAdapter } from "../../src/domain/ports/provider-adapter";
+import { seedReferenceData } from "../../src/domain/reference-data";
+import { createTestDb } from "../helpers/db";
+
+const adapter = {
+  integration: "starling_pat",
+  listAccounts: async () => [{ externalId: "acc-1", type: "current", currency: "GBP", displayName: "Starling Personal", isLiability: false }],
+} as unknown as ProviderAdapter;
+
+describe("DrizzleConnectionRepository (PGlite)", () => {
+  let db: Database;
+  let repo: DrizzleConnectionRepository;
+  let credentials: EncryptedCredentialStore;
+
+  beforeEach(async () => {
+    ({ db } = await createTestDb());
+    await seedReferenceData(new DrizzleReferenceDataRepository(db));
+    repo = new DrizzleConnectionRepository(db);
+    credentials = new EncryptedCredentialStore(db, randomBytes(32));
+  });
+
+  it("lists live connections with accounts and their latest balance, hiding CSV-only ones", async () => {
+    const id = await connectWithCredentials({ repo, credentials, adapter }, "starling", { accessToken: "fake-token" });
+    const [file] = await db.insert(connections).values({ institutionId: "amex_uk", integration: "file_import" }).returning();
+    await db.insert(accounts).values({ connectionId: file!.id, externalId: "file:amex", type: "credit_card", displayName: "Amex", isLiability: true });
+    const [acc] = await db
+      .insert(accounts)
+      .values({ connectionId: id, externalId: "acc-1", type: "current", displayName: "Starling Personal" })
+      .returning();
+    await db.insert(balanceSnapshots).values([
+      { accountId: acc!.id, asOf: new Date("2030-01-01T00:00:00Z"), currentMinor: 100, currency: "GBP", source: "starling_pat" },
+      { accountId: acc!.id, asOf: new Date("2030-01-02T00:00:00Z"), currentMinor: 250, currency: "GBP", source: "starling_pat" },
+    ]);
+
+    const list = await repo.list();
+    expect(list).toHaveLength(1);
+    expect(list[0]).toMatchObject({ id, institutionName: expect.any(String), integration: "starling_pat", status: "active" });
+    expect(list[0]!.accounts).toEqual([expect.objectContaining({ displayName: "Starling Personal", balanceMinor: 250 })]);
+    expect((await db.select().from(institutions)).length).toBeGreaterThan(0);
+  });
+
+  it("disconnect deletes the stored token and reconnect reuses the connection", async () => {
+    const id = await connectWithCredentials({ repo, credentials, adapter }, "starling", { accessToken: "fake-token" });
+    const before = await repo.findByInstitution("starling", "starling_pat");
+    await disconnect({ repo, credentials }, id);
+    expect(await credentials.read(before!.secretRef!)).toBeNull();
+    expect((await repo.list())[0]!.status).toBe("disabled");
+
+    const again = await connectWithCredentials({ repo, credentials, adapter }, "starling", { accessToken: "fake-token-2" });
+    expect(again).toBe(id);
+    expect((await repo.list())[0]!.status).toBe("active");
+  });
+});

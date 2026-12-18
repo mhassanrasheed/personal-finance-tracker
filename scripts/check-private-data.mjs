@@ -3,7 +3,7 @@
  * Blocks commits that could leak personal financial data. Runs in the pre-commit hook and in CI.
  *
  *   node scripts/check-private-data.mjs            # checks staged files (pre-commit)
- *   node scripts/check-private-data.mjs --all      # checks every tracked file (CI)
+ *   node scripts/check-private-data.mjs --all      # checks every tracked and new (not ignored) file
  *
  * It complements secretlint/gitleaks (which find API keys and tokens) by catching things that
  * are personal but not "secrets": bank exports, statements, card numbers, sort codes.
@@ -15,7 +15,7 @@ import { readFileSync } from "node:fs";
 const all = process.argv.includes("--all");
 const files = execFileSync(
   "git",
-  all ? ["ls-files", "-z"] : ["diff", "--cached", "--name-only", "--diff-filter=ACMR", "-z"],
+  all ? ["ls-files", "--cached", "--others", "--exclude-standard", "-z"] : ["diff", "--cached", "--name-only", "--diff-filter=ACMR", "-z"],
   { encoding: "utf8" },
 )
   .split("\0")
