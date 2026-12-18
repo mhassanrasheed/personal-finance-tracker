@@ -119,6 +119,19 @@ export const encryptedSecrets = pgTable("encrypted_secrets", {
   ...timestamps,
 });
 
+/** Passkeys (WebAuthn credentials) that can sign in. Public keys only: nothing here is secret. */
+export const passkeys = pgTable("passkeys", {
+  id: text("id").primaryKey(), // credential id, base64url
+  publicKey: bytea("public_key").notNull(),
+  counter: bigint("counter", { mode: "number" }).notNull().default(0),
+  transports: text("transports").array().notNull().default(sql`'{}'::text[]`),
+  deviceType: text("device_type").notNull(),
+  backedUp: boolean("backed_up").notNull().default(false),
+  name: text("name").notNull(),
+  lastUsedAt: timestamp("last_used_at", { withTimezone: true }),
+  ...timestamps,
+});
+
 export const connections = pgTable(
   "connections",
   {

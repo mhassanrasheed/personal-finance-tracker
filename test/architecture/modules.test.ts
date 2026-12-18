@@ -49,8 +49,13 @@ function target(file: string, spec: string): string | null {
   return null;
 }
 
+/** Files at the top of src that Next.js requires there; they belong to the app layer. */
+const APP_ROOT_FILES = ["proxy.ts"];
+
 function layerOf(path: string): Layer | null {
-  const top = relative(src, path).split("/")[0] as Layer;
+  const rel = relative(src, path);
+  if (APP_ROOT_FILES.includes(rel)) return "app";
+  const top = rel.split("/")[0] as Layer;
   return LAYERS.includes(top) ? top : null;
 }
 
@@ -94,13 +99,18 @@ describe("layer boundaries", () => {
 });
 
 describe("feature modules", () => {
-  it("route pages import features only through their public index", () => {
-    const pages = all.filter((f) => layerOf(f) === "app" && /page\.tsx$/.test(f));
-    expect(pages.length).toBeGreaterThan(0);
-    for (const page of pages) {
-      const deep = imports(page).filter((i) => /^@\/features\/[^/]+\/.+/.test(i));
-      expect(deep, fileName(page)).toEqual([]);
+  it("the app layer imports features only through their public entry (index, or edge for the proxy)", () => {
+    const appFiles = all.filter((f) => layerOf(f) === "app");
+    expect(appFiles.length).toBeGreaterThan(0);
+    for (const file of appFiles) {
+      const deep = imports(file).filter((i) => /^@\/features\/[^/]+\/.+/.test(i) && !/^@\/features\/[^/]+\/edge$/.test(i));
+      expect(deep, fileName(file)).toEqual([]);
     }
+  });
+
+  it("only the proxy uses a feature's edge entry", () => {
+    const users = all.filter((f) => imports(f).some((i) => /^@\/features\/[^/]+\/edge$/.test(i))).map(fileName);
+    expect(users.every((f) => f === "src/proxy.ts")).toBe(true);
   });
 
   it("features do not import other features' internals", () => {

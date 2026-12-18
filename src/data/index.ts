@@ -1,4 +1,15 @@
 /** Data layer entry point: database access and repository implementations. */
 export { createDatabase, getDb, type Database } from "./db/client";
 export { DrizzleReferenceDataRepository } from "./repositories/drizzle-reference-data-repository";
-export { DecryptionError, EncryptedCredentialStore, masterKeyFromEnv, MasterKeyError } from "./encryption";
+export { DecryptionError, EncryptedCredentialStore, masterKeyFromEnv, MasterKeyError, parseBase64Key } from "./encryption";
+export {
+  DrizzlePasskeyRepository,
+  signToken,
+  verifyToken,
+  WebAuthnService,
+  webAuthnConfigFromEnv,
+  type AuthenticationResponseJSON,
+  type PublicKeyCredentialCreationOptionsJSON,
+  type PublicKeyCredentialRequestOptionsJSON,
+  type RegistrationResponseJSON,
+} from "./auth";

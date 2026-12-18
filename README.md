@@ -12,11 +12,11 @@ Status: **Milestone 1 (foundations) in progress**. See [docs/architecture.md](do
 ## Getting started
 
 ```bash
-cp .env.example .env          # then fill in values
+cp .env.example .env          # then set SESSION_SECRET and SECRETS_MASTER_KEY (openssl rand -base64 32)
 docker compose up -d db       # Postgres on localhost:5432
 npm install
 npm run db:setup              # create tables and default categories
-npm run dev                   # http://localhost:3000
+npm run dev                   # open http://localhost:3000 and create your passkey
 ```
 
 ## Scripts

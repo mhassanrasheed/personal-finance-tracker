@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { AppShell, ThemeScript } from "@/components/layout";
+import { ThemeScript } from "@/components/layout";
 import "./globals.css";
 
 export const metadata: Metadata = {
@@ -14,7 +14,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <ThemeScript />
       </head>
       <body className="min-h-screen bg-zinc-50 font-sans text-zinc-900 antialiased dark:bg-zinc-950 dark:text-zinc-100">
-        <AppShell>{children}</AppShell>
+        {children}
       </body>
     </html>
   );

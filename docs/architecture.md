@@ -171,9 +171,19 @@ Because the laptop sleeps, schedules are "catch-up" schedules: on wake, the work
 
 - Read-only scopes everywhere (Monzo read, Starling `account:read`, `balance:read`, `transaction:read`, Open Banking AIS only).
 - Tokens encrypted at rest (see below); master key only in `.env`, which is git-ignored.
-- Single user with passkey login. The app binds to `localhost` only.
+- Single user with passkey login (see below). The app binds to `127.0.0.1` only.
 - No card numbers, CVVs, or bank passwords are ever requested or stored. Account numbers are stored masked (last 4 digits).
 - Backups are encrypted before leaving the database container.
+
+### Passkey sign-in
+
+- **No passwords.** You sign in with a passkey (Touch ID, a phone or a security key) using WebAuthn, via SimpleWebAuthn. Only each passkey's public key is stored (`passkeys` table).
+- **First run:** while no passkey exists, the sign-in page offers to create one. After that, only a signed-in user can add another (`canRegisterPasskey` in `src/domain/auth`).
+- **Sessions:** a signed HS256 token in an `httpOnly` cookie, valid for 7 days. It is signed with `SESSION_SECRET` from `.env`; changing that secret signs everyone out.
+- **Challenges** live in a short-lived (5 minute) signed cookie and are cleared on use, so a WebAuthn response can't be replayed. Each token carries a purpose, so a challenge token can never pass as a session.
+- **Two checks:** `src/proxy.ts` sends signed-out visitors to `/login`, and the signed-in layout checks the session again on the server (`requireSession`), so a routing mistake alone can't expose data.
+- **Passkeys are tied to the host name** in `APP_ORIGIN` (`localhost` by default). Open the app at that exact address.
+- After sign-in the app only redirects to paths inside itself, never to another site.
 
 ### Token encryption
 

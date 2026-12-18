@@ -3,7 +3,7 @@ import { SidebarNav } from "./sidebar-nav";
 import { ThemeToggle } from "./theme-toggle";
 
 /** Page frame shared by every screen: sidebar (top bar on mobile) plus content area. */
-export function AppShell({ children }: { children: React.ReactNode }) {
+export function AppShell({ children, footer }: { children: React.ReactNode; footer?: React.ReactNode }) {
   return (
     <div className="mx-auto flex min-h-screen max-w-7xl flex-col md:flex-row">
       <aside className="flex items-center justify-between border-b border-zinc-200 px-4 py-3 md:w-60 md:flex-col md:items-stretch md:justify-start md:gap-8 md:border-r md:border-b-0 md:px-4 md:py-6 dark:border-zinc-800">
@@ -17,6 +17,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </span>
         </div>
         <SidebarNav />
+        {footer && <div className="md:mt-auto">{footer}</div>}
         <span className="md:hidden">
           <ThemeToggle />
         </span>
