@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -113,5 +114,21 @@ describe("feature modules", () => {
       });
       expect(bad, fileName(file)).toEqual([]);
     }
+  });
+});
+
+describe("repository hygiene", () => {
+  it("no source or test file is hidden by .gitignore", () => {
+    const candidates = [...all, ...files(join(root, "test")), ...files(join(root, "scripts"))].map(fileName);
+    let ignored = "";
+    try {
+      ignored = execFileSync("git", ["check-ignore", "--no-index", ...candidates], { cwd: root, encoding: "utf8" });
+    } catch (e) {
+      // Exit code 1 means "nothing ignored"; anything else (e.g. git missing) is a real failure.
+      const err = e as { status?: number; stdout?: string };
+      if (err.status !== 1) throw e;
+      ignored = err.stdout ?? "";
+    }
+    expect(ignored.split("\n").filter(Boolean)).toEqual([]);
   });
 });

@@ -47,7 +47,7 @@ describe("schema migration", () => {
     const res = await db.query<{ n: number }>(
       `select count(*)::int as n from information_schema.tables where table_schema = 'public'`,
     );
-    expect(res.rows[0]!.n).toBe(19);
+    expect(res.rows[0]!.n).toBe(20);
   });
 
   it("rejects a duplicate provider transaction (idempotent sync key)", async () => {

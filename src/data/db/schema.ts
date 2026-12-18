@@ -8,11 +8,12 @@
  * - (account_id, external_id) is unique, so re-syncing is idempotent.
  * - Nothing is hard-deleted from the ledger: superseded/reversed rows are kept and flagged.
  * - No bank passwords, card numbers or provider tokens are stored here. connections only hold a
- *   reference to an encrypted secret (see src/data/secrets).
+ *   reference to an encrypted secret (see src/data/encryption).
  */
 import { sql } from "drizzle-orm";
 import {
   type AnyPgColumn,
+  customType,
   bigint,
   boolean,
   char,
@@ -98,6 +99,26 @@ export const institutions = pgTable("institutions", {
   ...timestamps,
 });
 
+/** Raw bytes. node-postgres returns Buffer, PGlite returns Uint8Array: both become Buffer. */
+const bytea = customType<{ data: Buffer; driverData: Buffer | Uint8Array }>({
+  dataType: () => "bytea",
+  fromDriver: (value) => Buffer.from(value),
+});
+
+/**
+ * Provider tokens, encrypted with AES-256-GCM. The key (SECRETS_MASTER_KEY) lives only in .env,
+ * never in the database, so a copy of the database alone reveals nothing.
+ */
+export const encryptedSecrets = pgTable("encrypted_secrets", {
+  id: uuid("id").primaryKey(),
+  /** Bumped if the encryption scheme or key ever changes, so old rows can be re-encrypted. */
+  keyVersion: smallint("key_version").notNull().default(1),
+  iv: bytea("iv").notNull(),
+  ciphertext: bytea("ciphertext").notNull(),
+  authTag: bytea("auth_tag").notNull(),
+  ...timestamps,
+});
+
 export const connections = pgTable(
   "connections",
   {
@@ -107,8 +128,8 @@ export const connections = pgTable(
       .references(() => institutions.id),
     integration: integrationEnum("integration").notNull(),
     status: connectionStatusEnum("status").notNull().default("active"),
-    /** Key into the encrypted secret store. Never the token itself. */
-    secretRef: text("secret_ref"),
+    /** Key into encrypted_secrets. Never the token itself. */
+    secretRef: uuid("secret_ref").references(() => encryptedSecrets.id, { onDelete: "set null" }),
     consentExpiresAt: timestamp("consent_expires_at", { withTimezone: true }),
     lastSuccessAt: timestamp("last_success_at", { withTimezone: true }),
     lastAttemptAt: timestamp("last_attempt_at", { withTimezone: true }),

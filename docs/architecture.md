@@ -57,7 +57,7 @@ personal-finance-tracker/
 │   │   ├── repositories/          Drizzle implementations of domain ports
 │   │   ├── providers/             monzo/, starling/, enable-banking/ (Milestone 2)
 │   │   ├── importers/             barclays-csv, amex-csv, monzo-csv, starling-csv, lemfi-xlsx
-│   │   └── secrets/               token encryption
+│   │   └── encryption/            token encryption (AES-256-GCM credential store)
 │   ├── features/                  overview/, transactions/, accounts/, import/ ...
 │   │   └── <feature>/             components/, server/ (actions, queries), index.ts (public API)
 │   ├── components/
@@ -170,10 +170,20 @@ Because the laptop sleeps, schedules are "catch-up" schedules: on wake, the work
 ## 8. Security
 
 - Read-only scopes everywhere (Monzo read, Starling `account:read`, `balance:read`, `transaction:read`, Open Banking AIS only).
-- Tokens encrypted at rest; master key only in `.env`, which is git-ignored.
+- Tokens encrypted at rest (see below); master key only in `.env`, which is git-ignored.
 - Single user with passkey login. The app binds to `localhost` only.
 - No card numbers, CVVs, or bank passwords are ever requested or stored. Account numbers are stored masked (last 4 digits).
 - Backups are encrypted before leaving the database container.
+
+### Token encryption
+
+Provider tokens go through the `CredentialStore` port (`src/domain/ports/credential-store.ts`). The data layer implements it in `src/data/encryption/`:
+
+- **AES-256-GCM** with a fresh random 96-bit IV per write. GCM's auth tag means any change to the stored bytes is detected, not silently decrypted to garbage.
+- **Key** is `SECRETS_MASTER_KEY` (32 random bytes, base64, from `openssl rand -base64 32`). It is checked at start-up: missing, short, non-base64 or placeholder keys are refused, and error messages never echo the key.
+- **Storage:** the `encrypted_secrets` table holds only IV, ciphertext, auth tag and a key version. `connections.secret_ref` points to a row; deleting the secret clears the link.
+- **Row binding:** each ciphertext is authenticated together with its row id, so copying a ciphertext into another row makes it fail to decrypt.
+- **Losing the key** means stored tokens can't be recovered; you simply reconnect each bank. Nothing else in the database is encrypted with it.
 
 ## 9. What you will need to set up (Milestone 2)
 
