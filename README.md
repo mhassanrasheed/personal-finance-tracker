@@ -34,7 +34,11 @@ npm run dev                   # open http://localhost:3000 and create your passk
 
 ## Connecting banks
 
-Open **Accounts** in the app. For Starling, create a personal access token in the Starling developer portal (Personal Access) with only the read permissions listed on the page, and paste it there. It is checked with Starling, stored encrypted, and the last year of transactions is synced. Use **Sync now** to refresh and **Disconnect** to delete the stored token. Monzo, Barclays and Amex live connections are coming next; until then use CSV import.
+Open **Accounts** in the app. For Starling, create a personal access token in the Starling developer portal (Personal Access) with only the read permissions listed on the page, and paste it there. It is checked with Starling, stored encrypted, and the last year of transactions is synced. Use **Sync now** to refresh and **Disconnect** to delete the stored token.
+
+For Monzo, create a confidential OAuth client at developers.monzo.com with redirect URL `http://localhost:3000/api/connect/monzo/callback`, put its id and secret in `.env` (`MONZO_CLIENT_ID`, `MONZO_CLIENT_SECRET`), restart the app and press **Connect Monzo**. After signing in, approve access in the Monzo app and press **Finish connecting** within 5 minutes to get your full history. Accounts you imported from Monzo CSVs are taken over without duplicates.
+
+Barclays and Amex live connections are coming next; until then use CSV import.
 
 ## Importing bank exports
 

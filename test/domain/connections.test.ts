@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ConnectionRejectedError, connectWithCredentials, disconnect } from "../../src/domain/connections";
+import { checkAccess, ConnectionRejectedError, connectWithCredentials, disconnect, storeConnection } from "../../src/domain/connections";
 import type { ConnectionRepository } from "../../src/domain/connections";
 import type { CredentialStore } from "../../src/domain/ports/credential-store";
 import { type ProviderAdapter, type ProviderCredentials, ReauthRequiredError } from "../../src/domain/ports/provider-adapter";
@@ -100,5 +100,26 @@ describe("connectWithCredentials", () => {
     expect(third).toBe(first);
     expect(repo.rows).toHaveLength(1);
     expect([...credentials.saved.values()]).toEqual([{ accessToken: "fake-3" }]);
+  });
+});
+
+describe("storeConnection and checkAccess (OAuth banks)", () => {
+  it("stores without checking, and reports waiting until the bank accepts the token", async () => {
+    const repo = new MemoryConnections();
+    const credentials = new MemoryCredentials();
+    const id = await storeConnection({ repo, credentials }, "monzo", "monzo_api", { accessToken: "fake" });
+    const ref = repo.rows.find((r) => r.id === id)!.secretRef!;
+    expect(await checkAccess({ credentials, adapter: adapter("reauth") }, ref)).toBe("waiting");
+    expect(await checkAccess({ credentials, adapter: adapter("ok") }, ref)).toBe("ready");
+    expect(await checkAccess({ credentials, adapter: adapter("ok") }, "missing")).toBe("waiting");
+  });
+
+  it("signing in again keeps one connection and drops the old token", async () => {
+    const repo = new MemoryConnections();
+    const credentials = new MemoryCredentials();
+    const a = await storeConnection({ repo, credentials }, "monzo", "monzo_api", { accessToken: "fake-1" });
+    const b = await storeConnection({ repo, credentials }, "monzo", "monzo_api", { accessToken: "fake-2" });
+    expect(b).toBe(a);
+    expect([...credentials.saved.values()]).toEqual([{ accessToken: "fake-2" }]);
   });
 });

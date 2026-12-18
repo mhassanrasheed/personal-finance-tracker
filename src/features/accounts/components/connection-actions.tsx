@@ -5,7 +5,17 @@ import { useActionState } from "react";
 import { type ConnectState, disconnectConnection, syncNow } from "../server/actions";
 import { Feedback } from "./starling-connect-form";
 
-export function ConnectionActions({ connectionId, integration, canSync }: { connectionId: string; integration: string; canSync: boolean }) {
+export function ConnectionActions({
+  connectionId,
+  integration,
+  canSync,
+  canDisconnect,
+}: {
+  connectionId: string;
+  integration: string;
+  canSync: boolean;
+  canDisconnect: boolean;
+}) {
   const [state, action, pending] = useActionState<ConnectState, FormData>(syncNow, null);
 
   return (
@@ -25,7 +35,7 @@ export function ConnectionActions({ connectionId, integration, canSync }: { conn
             </button>
           </form>
         )}
-        {canSync && (
+        {canDisconnect && (
           <form action={disconnectConnection}>
             <input type="hidden" name="connectionId" value={connectionId} />
             <button

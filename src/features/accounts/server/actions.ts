@@ -1,7 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { ConnectionRejectedError, connectWithCredentials, disconnect } from "@/domain/connections";
+import { checkAccess, ConnectionRejectedError, connectWithCredentials, disconnect } from "@/domain/connections";
 import { syncConnection } from "@/domain/sync";
 import { requireSession } from "@/features/auth";
 import { accountsDeps, adapterFor } from "./deps";
@@ -72,4 +72,32 @@ export async function disconnectConnection(form: FormData): Promise<void> {
   const { repo, credentials } = accountsDeps();
   await disconnect({ repo, credentials }, id);
   refresh();
+}
+
+/**
+ * After a Monzo sign-in: once the person has approved access in the Monzo app, runs the first sync.
+ * Monzo serves full history only for 5 minutes after approval, so this should follow it promptly.
+ */
+export async function finishMonzo(_prev: ConnectState, form: FormData): Promise<ConnectState> {
+  await requireSession();
+  const id = form.get("connectionId");
+  if (typeof id !== "string") return { ok: false, error: "Unknown connection." };
+  const adapter = adapterFor("monzo_api");
+  if (!adapter) return { ok: false, error: "Add MONZO_CLIENT_ID and MONZO_CLIENT_SECRET to .env, then restart the app." };
+  const deps = accountsDeps();
+  try {
+    const conn = await deps.syncRepo.getConnection(id);
+    if (!conn?.secretRef) return { ok: false, error: "Connect Monzo again." };
+    if ((await checkAccess({ credentials: deps.credentials, adapter }, conn.secretRef)) === "waiting") {
+      return { ok: false, error: "Monzo hasn't seen your approval yet. Approve access in the Monzo app, then press Finish again." };
+    }
+    const result = await syncConnection({ repo: deps.syncRepo, credentials: deps.credentials, adapter }, id, "initial");
+    refresh();
+    return result.status === "failed" || result.status === "needs_reauth"
+      ? { ok: false, error: describe(result) }
+      : { ok: true, message: `Monzo connected. ${describe(result)}` };
+  } catch (e) {
+    console.error("Monzo first sync failed:", e instanceof Error ? e.name : "unknown error");
+    return { ok: false, error: "Couldn't reach Monzo. Nothing was changed. Please try again." };
+  }
 }

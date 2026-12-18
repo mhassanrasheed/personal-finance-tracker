@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { and, eq, gte, inArray, isNull, sql } from "drizzle-orm";
 import type { ConnectionStatus, Integration } from "@/domain/model/values";
 import type { ProviderAccount, ProviderBalance } from "@/domain/ports/provider-adapter";
-import { normaliseDescription } from "@/domain/importing";
+import { exportsShareProviderIds, normaliseDescription } from "@/domain/importing";
 import type { ConnectionForSync, StoredPending, SyncRepository, SyncResult, SyncTransaction, SyncTrigger } from "@/domain/sync";
 import type { Database } from "../db/client";
 import { accounts, balanceSnapshots, connections, rawTransactions, syncRuns, transactions } from "../db/schema";
@@ -78,6 +78,7 @@ export class DrizzleSyncRepository implements SyncRepository {
   async upsertAccounts(connectionId: string, list: ProviderAccount[]): Promise<Map<string, string>> {
     const ids = new Map<string, string>();
     for (const a of list) {
+      await this.adoptImportedAccount(connectionId, a);
       const [row] = await this.db
         .insert(accounts)
         .values({
@@ -105,6 +106,38 @@ export class DrizzleSyncRepository implements SyncRepository {
       ids.set(a.externalId, row!.id);
     }
     return ids;
+  }
+
+  /**
+   * If this bank's account was first filled from CSV exports, the live connection takes that account
+   * over instead of starting a second one, so history isn't split or doubled. Monzo uses the same
+   * transaction ids in its exports and its API, so overlapping transactions merge row for row.
+   * Only for banks whose exports share API ids, and only when exactly one imported account of the same type exists.
+   */
+  private async adoptImportedAccount(connectionId: string, a: ProviderAccount): Promise<void> {
+    const [existing] = await this.db
+      .select({ id: accounts.id })
+      .from(accounts)
+      .where(and(eq(accounts.connectionId, connectionId), eq(accounts.externalId, a.externalId)));
+    if (existing) return;
+    const [conn] = await this.db.select({ institutionId: connections.institutionId }).from(connections).where(eq(connections.id, connectionId));
+    if (!conn || !exportsShareProviderIds(conn.institutionId)) return;
+    const candidates = await this.db
+      .select({ id: accounts.id })
+      .from(accounts)
+      .innerJoin(connections, eq(connections.id, accounts.connectionId))
+      .where(
+        and(
+          eq(connections.institutionId, conn.institutionId),
+          eq(connections.integration, "file_import"),
+          eq(accounts.type, a.type),
+        ),
+      );
+    if (candidates.length !== 1) return;
+    await this.db
+      .update(accounts)
+      .set({ connectionId, externalId: a.externalId, updatedAt: new Date() })
+      .where(eq(accounts.id, candidates[0]!.id));
   }
 
   async saveBalances(source: Integration, list: { accountId: string; balance: ProviderBalance }[]): Promise<void> {

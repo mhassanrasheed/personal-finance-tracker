@@ -32,3 +32,15 @@ export async function getJson<T>(
   if (!res.ok) throw new ProviderHttpError(provider, res.status);
   return (await res.json()) as T;
 }
+
+/** POST a form and read JSON back. Used for OAuth token endpoints; bodies are never echoed in errors. */
+export async function postForm<T>(fetchFn: FetchLike, provider: string, url: string, form: Record<string, string>): Promise<{ status: number; body: T | null }> {
+  const res = await fetchFn(url, {
+    method: "POST",
+    headers: { "Content-Type": "application/x-www-form-urlencoded", Accept: "application/json" },
+    body: new URLSearchParams(form).toString(),
+  });
+  if (res.status === 429) throw new RateLimitedError(`${provider} rate limit reached.`, new Date(Date.now() + 60_000));
+  const body = res.ok ? ((await res.json()) as T) : null;
+  return { status: res.status, body };
+}

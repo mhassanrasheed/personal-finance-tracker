@@ -17,4 +17,13 @@ export { CSV_FORMATS, DrizzleImportRepository, readCsvStatement, UnsupportedStat
 export { DrizzleTransactionQueryRepository } from "./repositories/drizzle-transaction-query-repository";
 export { DrizzleSyncRepository } from "./sync";
 export { DrizzleConnectionRepository } from "./connections";
-export { adapterFor, ProviderHttpError, STARLING_SCOPES, StarlingAdapter } from "./providers";
+export {
+  adapterFor,
+  exchangeMonzoCode,
+  type MonzoConfig,
+  monzoAuthorizeUrl,
+  monzoConfigFromEnv,
+  ProviderHttpError,
+  STARLING_SCOPES,
+  StarlingAdapter,
+} from "./providers";

@@ -1,5 +1,13 @@
 import "server-only";
-import { adapterFor, DrizzleConnectionRepository, DrizzleSyncRepository, EncryptedCredentialStore, getDb, masterKeyFromEnv } from "@/data";
+import {
+  adapterFor,
+  DrizzleConnectionRepository,
+  DrizzleSyncRepository,
+  EncryptedCredentialStore,
+  getDb,
+  masterKeyFromEnv,
+  monzoConfigFromEnv,
+} from "@/data";
 
 /** Wires the data-layer implementations the Accounts feature needs. */
 export function accountsDeps() {
@@ -11,4 +19,4 @@ export function accountsDeps() {
   };
 }
 
-export { adapterFor };
+export { adapterFor, monzoConfigFromEnv };

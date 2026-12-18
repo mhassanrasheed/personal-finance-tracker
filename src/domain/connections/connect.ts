@@ -1,5 +1,5 @@
 import type { CredentialStore } from "../ports/credential-store";
-import { type ProviderAdapter, type ProviderCredentials, ReauthRequiredError } from "../ports/provider-adapter";
+import { type Integration, type ProviderAdapter, type ProviderCredentials, ReauthRequiredError } from "../ports/provider-adapter";
 import type { ConnectionRepository } from "./repository";
 
 export class ConnectionRejectedError extends Error {
@@ -24,7 +24,21 @@ export async function connectWithCredentials(
     throw e;
   }
 
-  const existing = await deps.repo.findByInstitution(institutionId, deps.adapter.integration);
+  return storeConnection(deps, institutionId, deps.adapter.integration, creds);
+}
+
+/**
+ * Saves credentials for a bank and returns its connection id, without checking them first.
+ * Used after an OAuth sign-in, where the bank (e.g. Monzo) only grants access once the person
+ * approves it in their banking app. Connecting the same bank again replaces the old token.
+ */
+export async function storeConnection(
+  deps: { repo: ConnectionRepository; credentials: CredentialStore },
+  institutionId: string,
+  integration: Integration,
+  creds: ProviderCredentials,
+): Promise<string> {
+  const existing = await deps.repo.findByInstitution(institutionId, integration);
   const secretRef = await deps.credentials.save(creds);
   if (existing) {
     const oldRef = existing.secretRef;
@@ -32,7 +46,26 @@ export async function connectWithCredentials(
     if (oldRef && oldRef !== secretRef) await deps.credentials.remove(oldRef);
     return existing.id;
   }
-  return deps.repo.create(institutionId, deps.adapter.integration, secretRef);
+  return deps.repo.create(institutionId, integration, secretRef);
+}
+
+/**
+ * Whether the bank accepts the stored credentials yet. "waiting" means the person still has to
+ * approve access in their banking app; nothing is recorded, so they can simply try again.
+ */
+export async function checkAccess(
+  deps: { credentials: CredentialStore; adapter: ProviderAdapter },
+  secretRef: string,
+): Promise<"ready" | "waiting"> {
+  const creds = await deps.credentials.read(secretRef);
+  if (!creds) return "waiting";
+  try {
+    await deps.adapter.listAccounts(creds);
+    return "ready";
+  } catch (e) {
+    if (e instanceof ReauthRequiredError) return "waiting";
+    throw e;
+  }
 }
 
 /** Stops syncing a connection and deletes its stored token. Its history stays. */

@@ -208,6 +208,8 @@ Because the laptop sleeps, schedules are "catch-up" schedules: on wake, the work
 ### Connecting a bank
 
 - **Starling** (`src/data/providers/starling`): you paste a personal access token on the Accounts page. `connectWithCredentials` (`src/domain/connections`) first lists accounts with it, so a mistyped or under-permissioned token is rejected and never stored. Only then is it encrypted and saved, and an initial sync runs (365 days, in 90-day feed windows because Starling refuses long ones).
+- **Monzo** (`src/data/providers/monzo`): Connect Monzo sends you to Monzo's own sign-in (OAuth, confidential client from `.env`). A signed, single-use `state` cookie guards the callback against forged requests. The callback swaps the code for tokens and stores them encrypted with `storeConnection`, without checking them, because Monzo grants nothing until you approve access in the Monzo app. **Finish connecting** then calls `checkAccess`: if Monzo still refuses, nothing is recorded and you can press it again; once it works, the first sync runs. Monzo serves full history only for 5 minutes after approval, then at most 90 days, so the adapter asks for no more than 89 days outside that window. Access tokens last a few hours; the sync engine refreshes them (refresh tokens are single use, and the new pair replaces the old).
+- **Taking over imported accounts:** Monzo's CSV exports carry the same transaction ids as its API (`exportsShareProviderIds`). On the first live sync, a Monzo account that was filled from CSVs (same type, exactly one match) moves to the live connection instead of a second account being created, and overlapping transactions merge by id. Later Monzo CSV imports go to that live account. Starling exports have no ids, so this does not apply there.
 - Connecting the same bank again replaces the token on the existing connection and deletes the old one, so history stays on the same accounts.
 - **Disconnect** deletes the stored token and stops syncing. Transactions already stored stay.
 - The token field is a password field, is never echoed back, and errors shown on the page are generic. Provider HTTP errors carry only the status code.
@@ -226,7 +228,7 @@ Provider tokens go through the `CredentialStore` port (`src/domain/ports/credent
 
 | Provider | What to create | Where |
 | --- | --- | --- |
-| Monzo | A confidential OAuth client with redirect `http://localhost:3000/api/connect/monzo/callback` | developers.monzo.com |
+| Monzo | A confidential OAuth client with redirect `http://localhost:3000/api/connect/monzo/callback`; id and secret in `.env` (done in batch 3) | developers.monzo.com |
 | Starling | A Personal Access Token with the five read scopes above, pasted on the Accounts page (done in batch 2) | Starling developer portal, Personal Access |
 | Enable Banking | An application in restricted mode, with your Barclays and Amex accounts linked | enablebanking.com control panel |
 

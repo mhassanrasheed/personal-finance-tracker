@@ -5,7 +5,7 @@ import { jwtVerify, SignJWT } from "jose";
  * audience), so a challenge token can never be replayed as a session, or the other way round.
  * Signed with SESSION_SECRET; changing that secret signs everyone out.
  */
-export type TokenPurpose = "session" | "registration-challenge" | "authentication-challenge";
+export type TokenPurpose = "session" | "registration-challenge" | "authentication-challenge" | "oauth-state";
 
 const ISSUER = "finance-tracker";
 
