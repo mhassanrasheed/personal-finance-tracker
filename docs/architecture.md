@@ -122,6 +122,24 @@ For each account, each sync:
 7. **Cross-source duplicates**: if a CSV import overlaps live sync for the same account, the `fingerprint` index catches it and the import row is skipped.
 8. **Post-process** (in this order): classify kind, then match transfers, then categorise, then detect recurring.
 
+### CSV imports (Milestone 1)
+
+Code: `src/data/importers/` (formats, reader, repository) and `src/domain/importing/` (money and date parsing, dedup keys, the `importStatement` use case).
+
+| Bank | Detected by these columns | Notes |
+| --- | --- | --- |
+| Monzo | Transaction ID, Date, Time, Type, Name, Amount, Currency | Uses Monzo's own ids. Keeps the foreign amount for spending abroad |
+| Starling | Date, Counter Party, Reference, Type, Amount (GBP) | Uses the running balance to tell identical rows apart |
+| Barclays | Date, Account, Amount, Memo | The Account column (sort code and number) is dropped and never stored |
+| American Express | Date, Description, Amount | Amex shows purchases as positive; they are stored as money out. Card member and address columns are dropped |
+
+- **Format detection** is by column names, so column order doesn't matter. An unknown layout is refused with a message listing the columns found; nothing is imported.
+- **Idempotent twice over:** the same file (by sha256) is recognised and ignored, and rows already stored from an overlapping export are skipped by `(account_id, external_id)`.
+- **Amounts** are parsed as text into pence, never via floating point. Dates are read day-first (UK); Monzo times are converted from UK time to UTC, so BST is handled.
+- **Unreadable rows** are reported by line number and reason only, never with the row's contents.
+- Each bank's imports go into one "file import" account per bank for now. Merging those with live connections (step 7 above) comes with Milestone 2.
+- Column names were checked against public descriptions of each bank's export, not real files. If your own export is refused, the error message lists its columns so the format can be adjusted.
+
 ## 5. Transfer and repayment detection
 
 Run after each sync over the last 10 days of unlinked rows:

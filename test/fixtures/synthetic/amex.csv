@@ -1,0 +1,4 @@
+Date,Description,Card Member,Account #,Amount,Extended Details,Appears On Your Statement As,Address,Town/City,Postcode,Country,Reference,Category
+09/03/2030,SAMPLE ONLINE STORE,A N OTHER,-00000,59.99,,SAMPLE ONLINE STORE,1 Example Road,Exampletown,EX1 1EX,UNITED KINGDOM,'SYNREF0001',General Purchases-Online Purchases
+10/03/2030,PAYMENT RECEIVED - THANK YOU,A N OTHER,-00000,-200.00,,PAYMENT RECEIVED - THANK YOU,,,,,'SYNREF0002',
+11/03/2030,SAMPLE ONLINE STORE REFUND,A N OTHER,-00000,-19.99,,SAMPLE ONLINE STORE,,,,,'SYNREF0003',General Purchases-Online Purchases

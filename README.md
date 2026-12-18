@@ -30,6 +30,13 @@ npm run dev                   # open http://localhost:3000 and create your passk
 | `npm run db:migrate` | Apply migrations to `DATABASE_URL` |
 | `npm run db:seed` | Add the supported banks and default categories (safe to re-run; keeps your edits) |
 | `npm run db:setup` | `db:migrate` then `db:seed` |
+| `npm run import -- file.csv` | Import a Monzo, Starling, Barclays or Amex CSV export (safe to re-run) |
+
+## Importing bank exports
+
+Download a CSV from your bank and run `npm run import -- ~/Downloads/export.csv`. The bank is detected from the file's columns. Re-importing the same file, or a later export that overlaps an earlier one, never creates duplicates.
+
+Keep your exports outside this folder: CSV, Excel and PDF files are git-ignored anywhere in the repository, but it's safest if they never enter it.
 
 ## Security and privacy
 

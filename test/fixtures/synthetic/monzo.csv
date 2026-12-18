@@ -1,0 +1,5 @@
+Transaction ID,Date,Time,Type,Name,Emoji,Category,Amount,Currency,Local amount,Local currency,Notes and #tags,Address,Receipt,Description,Category split,Money Out,Money In
+tx_synthetic_0001,01/03/2030,08:15:00,Card payment,Example Coffee Co,☕,Eating out,-3.20,GBP,-3.20,GBP,,1 Example Street,,EXAMPLE COFFEE CO LONDON,,-3.20,
+tx_synthetic_0002,01/03/2030,12:40:10,Card payment,Sample Grocer,,Groceries,-24.75,GBP,-24.75,GBP,,,,SAMPLE GROCER,,-24.75,
+tx_synthetic_0003,30/03/2030,23:30:00,Card payment,Demo Cafe Paris,,Eating out,-8.60,GBP,-10.00,EUR,,,,DEMO CAFE PARIS,,-8.60,
+tx_synthetic_0004,31/03/2030,09:00:00,Faster payment,Employer Example Ltd,,Income,"1,850.00",GBP,"1,850.00",GBP,,,,SALARY,,,"1,850.00"

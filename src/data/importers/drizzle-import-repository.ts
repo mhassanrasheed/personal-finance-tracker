@@ -1,0 +1,110 @@
+import { createHash } from "node:crypto";
+import { and, eq } from "drizzle-orm";
+import { type ImportRepository, normaliseDescription, type StatementAccount, type StatementTransaction } from "@/domain/importing";
+import type { Database } from "../db/client";
+import { accounts, connections, importFiles, rawTransactions, transactions } from "../db/schema";
+
+const sha256 = (s: string) => createHash("sha256").update(s).digest("hex");
+const CHUNK = 500;
+
+/** Stable JSON (sorted keys) so the same row always hashes the same. */
+const canonical = (o: Record<string, string>) =>
+  JSON.stringify(Object.fromEntries(Object.entries(o).sort(([a], [b]) => a.localeCompare(b))));
+
+type Tx = Parameters<Parameters<Database["transaction"]>[0]>[0];
+
+export class DrizzleImportRepository implements ImportRepository {
+  constructor(private readonly db: Database) {}
+
+  async hasImportedFile(fileHash: string): Promise<boolean> {
+    const [row] = await this.db.select({ id: importFiles.id }).from(importFiles).where(eq(importFiles.sha256, fileHash));
+    return row !== undefined;
+  }
+
+  /** One "file import" connection and account per institution, created on first import. */
+  private async ensureAccount(tx: Tx, a: StatementAccount): Promise<string> {
+    let [conn] = await tx
+      .select({ id: connections.id })
+      .from(connections)
+      .where(and(eq(connections.institutionId, a.institutionId), eq(connections.integration, "file_import")));
+    if (!conn) {
+      [conn] = await tx
+        .insert(connections)
+        .values({ institutionId: a.institutionId, integration: "file_import" })
+        .returning({ id: connections.id });
+    }
+    const externalId = `file:${a.institutionId}`;
+    await tx
+      .insert(accounts)
+      .values({ connectionId: conn!.id, externalId, type: a.type, displayName: a.displayName, isLiability: a.isLiability })
+      .onConflictDoNothing();
+    const [acc] = await tx
+      .select({ id: accounts.id })
+      .from(accounts)
+      .where(and(eq(accounts.connectionId, conn!.id), eq(accounts.externalId, externalId)));
+    return acc!.id;
+  }
+
+  async saveImport(input: {
+    account: StatementAccount;
+    format: string;
+    fileName: string;
+    fileHash: string;
+    transactions: StatementTransaction[];
+  }): Promise<{ inserted: number; duplicates: number }> {
+    return this.db.transaction(async (tx) => {
+      const accountId = await this.ensureAccount(tx, input.account);
+      await tx.insert(importFiles).values({
+        accountId,
+        kind: input.format,
+        fileName: input.fileName,
+        sha256: input.fileHash,
+        rowCount: input.transactions.length,
+      });
+
+      let inserted = 0;
+      for (let i = 0; i < input.transactions.length; i += CHUNK) {
+        const chunk = input.transactions.slice(i, i + CHUNK);
+        const raws = await tx
+          .insert(rawTransactions)
+          .values(
+            chunk.map((t) => ({
+              accountId,
+              externalId: t.externalId,
+              payload: t.raw,
+              payloadHash: sha256(canonical(t.raw)),
+            })),
+          )
+          .onConflictDoNothing()
+          .returning({ id: rawTransactions.id, externalId: rawTransactions.externalId });
+        const rawIds = new Map(raws.map((r) => [r.externalId, r.id]));
+
+        const rows = await tx
+          .insert(transactions)
+          .values(
+            chunk.map((t) => ({
+              accountId,
+              externalId: t.externalId,
+              rawTransactionId: rawIds.get(t.externalId) ?? null,
+              status: "booked" as const,
+              occurredAt: t.occurredAt,
+              localDate: t.localDate,
+              amountMinor: t.amountMinor,
+              currency: t.currency,
+              originalAmountMinor: t.originalAmountMinor ?? null,
+              originalCurrency: t.originalCurrency ?? null,
+              descriptionRaw: t.descriptionRaw,
+              description: t.description,
+              counterparty: t.counterparty ?? null,
+              providerCategory: t.providerCategory ?? null,
+              fingerprint: sha256([accountId, t.localDate, t.amountMinor, normaliseDescription(t.description)].join("|")),
+            })),
+          )
+          .onConflictDoNothing()
+          .returning({ id: transactions.id });
+        inserted += rows.length;
+      }
+      return { inserted, duplicates: input.transactions.length - inserted };
+    });
+  }
+}
