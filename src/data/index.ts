@@ -15,3 +15,4 @@ export {
 } from "./auth";
 export { CSV_FORMATS, DrizzleImportRepository, readCsvStatement, UnsupportedStatementError } from "./importers";
 export { DrizzleTransactionQueryRepository } from "./repositories/drizzle-transaction-query-repository";
+export { DrizzleSyncRepository } from "./sync";

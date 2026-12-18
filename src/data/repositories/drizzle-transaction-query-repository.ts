@@ -1,4 +1,4 @@
-import { and, asc, count, desc, eq, gt, gte, ilike, isNull, lt, lte, or, type SQL, sql, sum } from "drizzle-orm";
+import { and, asc, count, desc, eq, gt, gte, ilike, isNull, lt, lte, ne, or, type SQL, sql, sum } from "drizzle-orm";
 import {
   type AccountOption,
   monthRange,
@@ -19,6 +19,8 @@ export class DrizzleTransactionQueryRepository implements TransactionQueryReposi
     const conditions: (SQL | undefined)[] = [
       // Pending rows replaced by their booked version are history, not current transactions.
       isNull(transactions.supersededById),
+      // Card authorisations that were released never took money.
+      ne(transactions.status, "reversed"),
     ];
     if (f.search) {
       const p = likePattern(f.search);

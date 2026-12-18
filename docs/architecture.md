@@ -111,16 +111,18 @@ Daily view groups spending kinds by `payment_method` (debit card, credit card, F
 
 ## 4. Ingestion pipeline (idempotent)
 
-For each account, each sync:
+Live connections go through one sync engine: `syncConnection` in `src/domain/sync`, with storage behind the `SyncRepository` port (`src/data/sync`). Adapters only fetch; the engine owns storage and idempotency. For each connection, each sync:
 
-1. **Fetch** from the adapter with an overlap window (last cursor minus 10 days) so late-posting and pending changes are picked up.
-2. **Store raw**: upsert into `raw_transactions` by `(account_id, external_id)`. Skip the rest if `payload_hash` has not changed.
-3. **Normalise**: clean description, resolve merchant, compute `local_date`, `payment_method`, and `fingerprint`.
-4. **Upsert** into `transactions` by `(account_id, external_id)`. For sources without stable ids (CSV, some Open Banking feeds) `external_id = "hash:" + sha256(account, date, amount, normalised description, occurrence index)`. The occurrence index makes two identical coffees on the same day distinct.
-5. **Pending to booked**: when a booked row arrives with a new id, look for a pending row on the same account with the same amount (±0 for GBP, ±2% for FX), similar description and date within 7 days. Mark the pending row `superseded_by_id` and exclude it from totals.
-6. **Reversals**: a pending row that disappears from the provider for 2 consecutive syncs past the overlap window becomes `reversed`.
-7. **Cross-source duplicates**: if a CSV import overlaps live sync for the same account, the `fingerprint` index catches it and the import row is skipped.
-8. **Post-process** (in this order): classify kind, then match transfers, then categorise, then detect recurring.
+1. **Credentials**: decrypt the stored token for this run only, refreshing it first if it expires within 5 minutes (the new token is re-encrypted in place).
+2. **Accounts and balances**: upsert accounts by `(connection_id, external_id)` (names the person changed are kept), and store a balance snapshot.
+3. **Fetch** each account's transactions from the last success minus 7 days (a year back on the first sync), so late-settling and pending changes are picked up.
+4. **Normalise**: drop £0 rows, compute the UK `local_date` (booking date if given), clean the description (merchant name preferred), and build a dedup key for providers without ids.
+5. **Upsert** raw rows and transactions by `(account_id, external_id)`. Rows without a provider id get `external_id = "hash:" + sha256(status, date, amount, normalised description, occurrence index)`. Existing rows are only rewritten when a provider fact changed (status, amount, dates, description), and category, kind, notes and review state are never touched.
+6. **Pending to booked**: Monzo and Starling keep one id, so step 5 simply updates the row. When a pending row vanishes and a booked row with a new id and the same amount appears within 7 days (common with Open Banking), the pending row gets `superseded_by_id` and drops out of lists and totals.
+7. **Reversals**: a pending row inside the fetch window that the provider no longer returns, with no settled match, becomes `reversed` (a released authorisation) and is hidden.
+8. **Outcome**: each run writes a `sync_runs` row with counts. Expired consent marks the connection `needs_reauth`; other errors keep only the error type, never the provider's message, because it can echo request details.
+9. **Cross-source duplicates** (planned): when a CSV import overlaps live sync for the same account, the `fingerprint` will be used to skip the import row.
+10. **Post-process** (later milestone, in this order): classify kind, then match transfers, then categorise, then detect recurring.
 
 ### CSV imports (Milestone 1)
 
