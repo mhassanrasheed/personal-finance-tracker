@@ -1,12 +1,12 @@
 /** Default category tree. Slugs are stable keys (rules and AI review files refer to them). */
-export interface CategorySeed {
+export interface CategoryNode {
   slug: string;
   name: string;
   isSpending: boolean;
   children?: { slug: string; name: string }[];
 }
 
-export const DEFAULT_CATEGORIES: CategorySeed[] = [
+export const DEFAULT_CATEGORIES: readonly CategoryNode[] = [
   { slug: "groceries", name: "Groceries", isSpending: true },
   {
     slug: "eating-out",
@@ -68,3 +68,8 @@ export const DEFAULT_CATEGORIES: CategorySeed[] = [
   { slug: "debt-repayments", name: "Credit card and Flex repayments", isSpending: false },
   { slug: "income", name: "Income", isSpending: false, children: [{ slug: "income.salary", name: "Salary" }] },
 ];
+
+/** Number of categories in a tree, parents and children together. */
+export function countCategories(tree: readonly CategoryNode[]): number {
+  return tree.reduce((n, c) => n + 1 + (c.children?.length ?? 0), 0);
+}

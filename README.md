@@ -2,7 +2,7 @@
 
 A self-hosted, single-user finance platform that pulls transactions from Monzo, Monzo Flex, Starling, Barclays, Amex UK and LemFi into one ledger, categorises them, and shows where money goes each day.
 
-Status: **Phase 2 (architecture)**. See [docs/architecture.md](docs/architecture.md).
+Status: **Milestone 1 (foundations) in progress**. See [docs/architecture.md](docs/architecture.md).
 
 ## Requirements
 
@@ -15,8 +15,8 @@ Status: **Phase 2 (architecture)**. See [docs/architecture.md](docs/architecture
 cp .env.example .env          # then fill in values
 docker compose up -d db       # Postgres on localhost:5432
 npm install
-npm run db:migrate
-npm test
+npm run db:setup              # create tables and default categories
+npm run dev                   # http://localhost:3000
 ```
 
 ## Scripts
@@ -25,8 +25,11 @@ npm test
 | --- | --- |
 | `npm run typecheck` | TypeScript check |
 | `npm test` | Unit and integration tests (Postgres via PGlite, no Docker needed) |
-| `npm run db:generate` | Generate a migration from `src/db/schema.ts` |
+| `npm run db:generate` | Generate a migration from `src/data/db/schema.ts` |
+| `npm run dev` | Start the app on http://localhost:3000 |
 | `npm run db:migrate` | Apply migrations to `DATABASE_URL` |
+| `npm run db:seed` | Add the supported banks and default categories (safe to re-run; keeps your edits) |
+| `npm run db:setup` | `db:migrate` then `db:seed` |
 
 ## Security and privacy
 

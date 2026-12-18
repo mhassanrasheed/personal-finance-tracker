@@ -23,50 +23,66 @@ providers ──► sync worker ──► Postgres ledger ◄── Next.js web 
 - **Postgres**: the ledger plus the pg-boss job tables. Nothing else is needed (no Redis).
 - **Secret store**: provider tokens encrypted with AES-256-GCM. The master key is in `.env` (`SECRETS_MASTER_KEY`), never in the database. `connections.secret_ref` points at the ciphertext row.
 
-## 2. Folder structure
+## 2. Layers and folder structure
+
+The code is split into layers. Each layer may only depend on the layers to its right:
+
+```
+app  ->  features  ->  data  ->  domain
+                  \->  components
+```
+
+| Layer | Folder | What lives there | May import |
+| --- | --- | --- | --- |
+| Domain | `src/domain/` | Business vocabulary and rules: value lists (kinds, statuses), entities, pure functions (spending rules, transfer matching, fingerprints), use cases, and **ports** (interfaces such as `ReferenceDataRepository` and `ProviderAdapter`) | Only itself, plus `zod`. No database, framework, network or Node APIs |
+| Data | `src/data/` | Everything that touches the outside world: Drizzle schema and client, repository implementations of the domain ports, provider adapters (Monzo, Starling, Enable Banking), file importers, token encryption | Domain |
+| Components | `src/components/` | Shared presentational UI (`ui/`) and the app frame (`layout/`) | Domain (types only) |
+| Features | `src/features/<name>/` | One module per screen: its components, server actions and queries that wire domain use cases to data repositories | Domain, data, components, and other features through their `index.ts` |
+| App | `src/app/` | Next.js routes only: each page sets metadata and renders one feature page | Features, components |
 
 ```
 personal-finance-tracker/
-├── docs/                      architecture, setup, provider notes
-├── drizzle/                   generated SQL migrations (committed)
+├── docs/                          architecture, setup, provider notes
+├── drizzle/                       generated SQL migrations (committed)
+├── scripts/                       db-migrate, db-seed, private-data check
 ├── src/
-│   ├── app/                   Next.js routes only: thin files that render a feature's page
-│   ├── features/              one module per screen or capability
-│   │   ├── overview/          dashboard (Milestone 4)
-│   │   ├── transactions/      list, search, edit, split
-│   │   ├── accounts/          connections, sync status, reconnect
-│   │   ├── import/            CSV and statement upload
-│   │   └── <feature>/         components/, server/ (queries, actions), lib/ (pure logic), index.ts
+│   ├── domain/
+│   │   ├── model/values.ts        closed value lists (kinds, statuses, account types) and their types
+│   │   ├── transactions/          spending/neutral/income kinds; later fingerprint, transfer matching
+│   │   ├── reference-data/        supported institutions, default categories, seed use case + port
+│   │   ├── categorisation/        AI review file format; later rules engine, merchant cleaning
+│   │   └── ports/                 interfaces the data layer implements (e.g. provider-adapter.ts)
+│   ├── data/
+│   │   ├── db/                    schema.ts (Postgres enums built from domain values), client.ts
+│   │   ├── repositories/          Drizzle implementations of domain ports
+│   │   ├── providers/             monzo/, starling/, enable-banking/ (Milestone 2)
+│   │   ├── importers/             barclays-csv, amex-csv, monzo-csv, starling-csv, lemfi-xlsx
+│   │   └── secrets/               token encryption
+│   ├── features/                  overview/, transactions/, accounts/, import/ ...
+│   │   └── <feature>/             components/, server/ (actions, queries), index.ts (public API)
 │   ├── components/
-│   │   ├── layout/            app shell, sidebar navigation, theme
-│   │   └── ui/                shared presentational pieces (PageHeader, ComingSoon, ...)
-│   ├── db/                    schema.ts, client, seed data
-│   ├── domain/                pure logic: money, kinds, fingerprint, transfer matching
-│   ├── providers/             one folder per adapter + types.ts contract
-│   │   ├── monzo/
-│   │   ├── starling/
-│   │   ├── enable-banking/    Barclays, Amex
-│   │   └── importers/         barclays-csv, amex-csv, monzo-csv, starling-csv, lemfi-xlsx
-│   ├── sync/                  engine: fetch → raw → normalise → upsert → post-process
-│   ├── categorisation/        rules engine, merchant cleaning, AI review file format, (api/ later)
-│   ├── secrets/               encryption helpers
-│   └── worker/                job definitions and schedules
-└── test/                      unit tests + integration tests on real Postgres (PGlite)
+│   │   ├── layout/                app shell, sidebar navigation, theme
+│   │   └── ui/                    shared pieces (PageHeader, ComingSoon, ...)
+│   └── app/                       thin Next.js routes
+└── test/
+    ├── domain/                    pure unit tests with fake repositories (no database)
+    ├── data/                      repository tests on real Postgres (PGlite, in memory)
+    └── architecture/              fails if a layer or module rule is broken
 ```
 
-### Module rules
+### Rules
 
-- **Routes are thin.** A file in `src/app` only sets metadata and renders one page component imported from `@/features/<name>`. No data access or business logic lives there.
-- **Each feature has a public API.** `src/features/<name>/index.ts` exports what other code may use. Routes and other features import from that index, never from a feature's internal files.
-- **Shared code flows downwards.** Features may use `components/`, `domain/`, `db/`, `providers/`, `sync/` and `categorisation/`; those never import from `features/` or `app/`.
+- **Dependencies point inwards.** Domain knows nothing about Postgres, Drizzle, Next.js or React. When the domain needs storage or a bank, it declares an interface (a port) and the data layer implements it. Example: the Postgres enums in `data/db/schema.ts` are built from the lists in `domain/model/values.ts`, never the reverse.
+- **Wiring happens at the edge.** Features (server actions, queries) and scripts create the concrete repository and pass it to a domain use case, e.g. `seedReferenceData(new DrizzleReferenceDataRepository(db))`.
+- **Routes are thin.** A file in `src/app` only sets metadata and renders a page from `@/features/<name>`.
+- **Each feature has a public API.** Other code imports from `src/features/<name>/index.ts`, never a feature's internal files.
 - **Adding a screen** means a new folder in `features/`, a one-line route in `app/`, and one entry in `components/layout/nav-items.ts`.
-- `test/architecture/modules.test.ts` fails the tests if any of the first three rules is broken.
-
-Rule of thumb: `domain/` and `categorisation/` are pure functions with no I/O, so they are tested exhaustively. Adapters are tested against recorded provider responses.
+- **Tests follow the layers.** Domain logic is tested exhaustively with fakes; repositories are tested against a real Postgres engine; adapters against recorded provider responses.
+- `test/architecture/modules.test.ts` checks all of the above on every test run.
 
 ## 3. Data model
 
-The schema is in `src/db/schema.ts`; the SQL is in `drizzle/0000_init.sql`. Key decisions:
+The schema is in `src/data/db/schema.ts`; the SQL is in `drizzle/0000_init.sql`. Key decisions:
 
 | Decision | Why |
 | --- | --- |
@@ -132,7 +148,7 @@ Pipeline for each transaction, stopping at the first confident answer:
 
 **Learning from corrections:** when you change a category, the app offers "apply to all from this merchant". Accepting creates a user rule and re-categorises past rows that weren't set by hand.
 
-**AI review files:** the Review page exports all `needs_review` rows to a JSON file (`src/categorisation/ai-review-format.ts`). The file includes the allowed category slugs and instructions, so you only need to ask the assistant to "categorise this file". Importing the result applies each answer, creates learned rules for answers with `createRule: true`, and stores any insights. Answers below 0.8 confidence stay flagged. An API-based categoriser can later use the same request and response shapes.
+**AI review files:** the Review page exports all `needs_review` rows to a JSON file (`src/domain/categorisation/ai-review-format.ts`). The file includes the allowed category slugs and instructions, so you only need to ask the assistant to "categorise this file". Importing the result applies each answer, creates learned rules for answers with `createRule: true`, and stores any insights. Answers below 0.8 confidence stay flagged. An API-based categoriser can later use the same request and response shapes.
 
 ## 7. Sync and background jobs
 

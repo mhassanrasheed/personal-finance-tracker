@@ -8,7 +8,7 @@
  * - (account_id, external_id) is unique, so re-syncing is idempotent.
  * - Nothing is hard-deleted from the ledger: superseded/reversed rows are kept and flagged.
  * - No bank passwords, card numbers or provider tokens are stored here. connections only hold a
- *   reference to an encrypted secret (see src/secrets).
+ *   reference to an encrypted secret (see src/data/secrets).
  */
 import { sql } from "drizzle-orm";
 import {
@@ -31,111 +31,55 @@ import {
   uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core";
+import {
+  ACCOUNT_TYPES,
+  CADENCES,
+  CATEGORY_SOURCES,
+  CONNECTION_STATUSES,
+  INSTITUTION_KINDS,
+  INTEGRATIONS,
+  LINK_TYPES,
+  PAYMENT_METHODS,
+  REMITTANCE_PURPOSES,
+  REMITTANCE_STATUSES,
+  RULE_MATCHES,
+  SYNC_STATUSES,
+  TX_KINDS,
+  TX_STATUSES,
+} from "@/domain/model/values";
 
 // ---------------------------------------------------------------------------
 // Enums
 // ---------------------------------------------------------------------------
 
-export const integrationEnum = pgEnum("integration", [
-  "monzo_api", // Monzo Developer API (personal use)
-  "starling_pat", // Starling Personal Access Token
-  "enable_banking", // Open Banking aggregator (Barclays, Amex)
-  "file_import", // CSV / Excel import (fallback for any provider, LemFi statements)
-  "manual", // Manually entered (e.g. LemFi transfer details)
-]);
+export const integrationEnum = pgEnum("integration", INTEGRATIONS);
 
-export const institutionKindEnum = pgEnum("institution_kind", ["bank", "card_issuer", "remittance"]);
+export const institutionKindEnum = pgEnum("institution_kind", INSTITUTION_KINDS);
 
-export const connectionStatusEnum = pgEnum("connection_status", [
-  "active",
-  "needs_reauth", // consent expired or revoked: user must reconnect
-  "error", // repeated sync failures
-  "disabled",
-]);
+export const connectionStatusEnum = pgEnum("connection_status", CONNECTION_STATUSES);
 
-export const accountTypeEnum = pgEnum("account_type", [
-  "current",
-  "savings",
-  "credit_card",
-  "flex", // Monzo Flex (instalment credit)
-  "pot", // Monzo pot / Starling space
-  "wallet", // e.g. LemFi currency wallet
-]);
+export const accountTypeEnum = pgEnum("account_type", ACCOUNT_TYPES);
 
-export const txStatusEnum = pgEnum("tx_status", ["pending", "booked", "reversed"]);
+export const txStatusEnum = pgEnum("tx_status", TX_STATUSES);
 
-/**
- * What a transaction *is*. Drives every analytics query: only SPENDING_KINDS count as expenditure.
- * Assigned by the classifier (src/domain/kinds.ts), overridable by the user.
- */
-export const txKindEnum = pgEnum("tx_kind", [
-  "card_purchase", // debit or credit card purchase (spending)
-  "direct_debit", // bills via DD (spending)
-  "standing_order", // (spending unless it is an internal transfer)
-  "bank_transfer_out", // payment to someone else (spending)
-  "cash_withdrawal", // ATM (spending, shown separately)
-  "fee", // bank/card fees (spending)
-  "interest_charged", // credit interest (spending)
-  "income", // salary and other income
-  "interest_earned",
-  "refund", // reduces spending in the original category
-  "internal_transfer", // between own accounts (not spending)
-  "savings_transfer", // to/from savings, pots, spaces (not spending)
-  "card_repayment", // current account -> credit card (not spending: purchases already counted)
-  "flex_repayment", // current account -> Monzo Flex (not spending)
-  "remittance", // international transfer, e.g. LemFi (tracked separately)
-  "adjustment", // manual balance correction
-  "other",
-]);
+export const txKindEnum = pgEnum("tx_kind", TX_KINDS);
 
-export const paymentMethodEnum = pgEnum("payment_method", [
-  "debit_card",
-  "credit_card",
-  "flex",
-  "cash",
-  "bank_transfer",
-  "direct_debit",
-  "other",
-]);
+export const paymentMethodEnum = pgEnum("payment_method", PAYMENT_METHODS);
 
-export const categorySourceEnum = pgEnum("category_source", [
-  "user", // set by hand: always wins
-  "rule", // matched a category_rule
-  "provider", // provider's own category (mapped)
-  "ai_review", // imported from an AI review file
-  "ai_api", // future: AI categorisation via API
-  "default",
-]);
+export const categorySourceEnum = pgEnum("category_source", CATEGORY_SOURCES);
 
-export const ruleMatchEnum = pgEnum("rule_match", [
-  "merchant", // exact merchant_id
-  "description_contains",
-  "description_regex",
-  "counterparty", // sort code / account number / payee name
-]);
+export const ruleMatchEnum = pgEnum("rule_match", RULE_MATCHES);
 
-export const linkTypeEnum = pgEnum("link_type", [
-  "internal_transfer",
-  "savings_transfer",
-  "card_repayment",
-  "flex_repayment",
-  "refund_of", // links a refund to the original purchase
-  "remittance_funding", // bank debit that funded a LemFi transfer
-]);
+export const linkTypeEnum = pgEnum("link_type", LINK_TYPES);
 
-export const remittancePurposeEnum = pgEnum("remittance_purpose", ["family", "savings", "gift", "other"]);
+export const remittancePurposeEnum = pgEnum("remittance_purpose", REMITTANCE_PURPOSES);
 
-export const remittanceStatusEnum = pgEnum("remittance_status", [
-  "initiated",
-  "processing",
-  "completed",
-  "failed",
-  "refunded",
-]);
+export const remittanceStatusEnum = pgEnum("remittance_status", REMITTANCE_STATUSES);
 
-export const syncStatusEnum = pgEnum("sync_status", ["running", "succeeded", "partial", "failed"]);
+export const syncStatusEnum = pgEnum("sync_status", SYNC_STATUSES);
 
-export const cadenceEnum = pgEnum("cadence", ["weekly", "fortnightly", "monthly", "quarterly", "yearly"]);
+export const cadenceEnum = pgEnum("cadence", CADENCES);
+
 
 const timestamps = {
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),

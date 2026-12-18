@@ -2,13 +2,11 @@
  * The contract every provider integration implements. Adding a provider = one new adapter.
  *
  * Adapters are pure data fetchers: they never write to the database and never decide
- * categories or transfer links. The sync engine (src/sync) owns persistence and idempotency.
+ * categories or transfer links. The sync service owns persistence and idempotency.
  */
-import type { accountTypeEnum, integrationEnum, txStatusEnum } from "@/db/schema";
+import type { AccountType, Integration, TxStatus } from "../model/values";
 
-export type Integration = (typeof integrationEnum.enumValues)[number];
-export type AccountType = (typeof accountTypeEnum.enumValues)[number];
-export type TxStatus = (typeof txStatusEnum.enumValues)[number];
+export type { AccountType, Integration, TxStatus };
 
 /** Decrypted credentials, handed to the adapter only for the duration of one sync. */
 export interface ProviderCredentials {

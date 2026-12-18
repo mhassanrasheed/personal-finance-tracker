@@ -1,15 +1,34 @@
 import { readdirSync, readFileSync, statSync } from "node:fs";
-import { join, relative } from "node:path";
+import { dirname, join, relative, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 
 /**
- * Guards the module boundaries described in docs/architecture.md:
- * - route files in src/app stay thin and import pages only from a feature's public index
- * - a feature never reaches into another feature's internals
- * - shared code (components, db, domain, ...) never depends on features or routes
+ * Enforces the layering described in docs/architecture.md ("Layers and module rules").
+ *
+ *   app  ->  features  ->  data  ->  domain
+ *                     \->  components (ui, layout)
+ *
+ * Dependencies only point inwards, towards domain. Domain depends on nothing but itself.
  */
 const root = join(__dirname, "..", "..");
 const src = join(root, "src");
+
+type Layer = "app" | "features" | "components" | "data" | "domain";
+const LAYERS: Layer[] = ["app", "features", "components", "data", "domain"];
+
+/** Which layers each layer may import from (its own layer is always allowed). */
+const ALLOWED: Record<Layer, Layer[]> = {
+  domain: [],
+  data: ["domain"],
+  components: ["domain"],
+  features: ["data", "domain", "components"],
+  app: ["features", "components"],
+};
+
+/** Third-party packages the domain may use. Anything else means I/O or framework code leaked in. */
+const DOMAIN_PACKAGES = ["zod"];
+/** UI frameworks must stay out of the data layer. */
+const UI_PACKAGES = /^(react|react-dom|next|lucide-react)(\/|$)/;
 
 function files(dir: string): string[] {
   return readdirSync(dir).flatMap((name) => {
@@ -19,35 +38,80 @@ function files(dir: string): string[] {
 }
 
 function imports(file: string): string[] {
-  return [...readFileSync(file, "utf8").matchAll(/from\s+["']([^"']+)["']/g)].map((m) => m[1] ?? "");
+  return [...readFileSync(file, "utf8").matchAll(/(?:from|import)\s+["']([^"']+)["']/g)].map((m) => m[1] ?? "");
 }
 
-describe("module boundaries", () => {
+/** Absolute path an internal import points to, or null for a package import. */
+function target(file: string, spec: string): string | null {
+  if (spec.startsWith("@/")) return join(src, spec.slice(2));
+  if (spec.startsWith(".")) return resolve(dirname(file), spec);
+  return null;
+}
+
+function layerOf(path: string): Layer | null {
+  const top = relative(src, path).split("/")[0] as Layer;
+  return LAYERS.includes(top) ? top : null;
+}
+
+const all = files(src);
+const fileName = (f: string) => relative(root, f);
+
+describe("layer boundaries", () => {
+  it("every source file belongs to a known layer", () => {
+    const stray = all.filter((f) => layerOf(f) === null).map(fileName);
+    expect(stray).toEqual([]);
+  });
+
+  for (const layer of LAYERS) {
+    it(`${layer} imports only from ${[layer, ...ALLOWED[layer]].join(", ")}`, () => {
+      const bad: string[] = [];
+      for (const file of all.filter((f) => layerOf(f) === layer)) {
+        for (const spec of imports(file)) {
+          const t = target(file, spec);
+          if (t === null) continue;
+          const to = layerOf(t);
+          if (to !== layer && !ALLOWED[layer].includes(to as Layer)) bad.push(`${fileName(file)} -> ${spec}`);
+        }
+      }
+      expect(bad).toEqual([]);
+    });
+  }
+
+  it("domain uses no framework, database or Node packages", () => {
+    const bad = all
+      .filter((f) => layerOf(f) === "domain")
+      .flatMap((f) => imports(f).filter((s) => target(f, s) === null && !DOMAIN_PACKAGES.includes(s)).map((s) => `${fileName(f)} -> ${s}`));
+    expect(bad).toEqual([]);
+  });
+
+  it("data layer does not use UI frameworks", () => {
+    const bad = all
+      .filter((f) => layerOf(f) === "data")
+      .flatMap((f) => imports(f).filter((s) => UI_PACKAGES.test(s)).map((s) => `${fileName(f)} -> ${s}`));
+    expect(bad).toEqual([]);
+  });
+});
+
+describe("feature modules", () => {
   it("route pages import features only through their public index", () => {
-    const pages = files(join(src, "app")).filter((f) => /page\.tsx$/.test(f));
+    const pages = all.filter((f) => layerOf(f) === "app" && /page\.tsx$/.test(f));
     expect(pages.length).toBeGreaterThan(0);
     for (const page of pages) {
       const deep = imports(page).filter((i) => /^@\/features\/[^/]+\/.+/.test(i));
-      expect(deep, relative(root, page)).toEqual([]);
+      expect(deep, fileName(page)).toEqual([]);
     }
   });
 
   it("features do not import other features' internals", () => {
-    for (const file of files(join(src, "features"))) {
+    for (const file of all.filter((f) => layerOf(f) === "features")) {
       const own = relative(join(src, "features"), file).split("/")[0];
-      const bad = imports(file).filter((i) => {
-        const m = i.match(/^@\/features\/([^/]+)(\/.+)?$/);
-        return m !== null && m[1] !== own && m[2] !== undefined;
+      const bad = imports(file).filter((spec) => {
+        const t = target(file, spec);
+        if (!t || layerOf(t) !== "features") return false;
+        const [feature, ...rest] = relative(join(src, "features"), t).split("/");
+        return feature !== own && rest.length > 0;
       });
-      expect(bad, relative(root, file)).toEqual([]);
-    }
-  });
-
-  it("shared code never imports features or routes", () => {
-    const shared = readdirSync(src).filter((d) => !["app", "features"].includes(d) && statSync(join(src, d)).isDirectory());
-    for (const file of shared.flatMap((d) => files(join(src, d)))) {
-      const bad = imports(file).filter((i) => /^@\/(features|app)(\/|$)/.test(i));
-      expect(bad, relative(root, file)).toEqual([]);
+      expect(bad, fileName(file)).toEqual([]);
     }
   });
 });

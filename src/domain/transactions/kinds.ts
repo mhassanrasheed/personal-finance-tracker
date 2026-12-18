@@ -1,6 +1,7 @@
-import type { txKindEnum } from "@/db/schema";
+import type { TxKind } from "../model/values";
 
-export type TxKind = (typeof txKindEnum.enumValues)[number];
+export type { TxKind };
+
 
 /** Kinds that count as expenditure in daily/weekly/monthly totals. */
 export const SPENDING_KINDS: ReadonlySet<TxKind> = new Set<TxKind>([

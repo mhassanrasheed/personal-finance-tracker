@@ -14,7 +14,9 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "db:generate": "drizzle-kit generate",
-    "db:migrate": "drizzle-kit migrate",
+    "db:migrate": "tsx scripts/db-migrate.ts",
+    "db:seed": "tsx scripts/db-seed.ts",
+    "db:setup": "npm run db:migrate && npm run db:seed",
     "check:secrets": "secretlint \"**/*\" && node scripts/check-private-data.mjs --all",
     "prepare": "simple-git-hooks"
   },
@@ -43,6 +45,7 @@
     "secretlint": "^14.1.0",
     "simple-git-hooks": "^2.14.0",
     "tailwindcss": "^4.3.5",
+    "tsx": "^4.23.16",
     "typescript": "^5.9.3",
     "vitest": "^5.1.2"
   },
