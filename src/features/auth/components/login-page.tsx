@@ -1,6 +1,7 @@
 import { Wallet } from "lucide-react";
 import { redirect } from "next/navigation";
 import { safeReturnPath } from "@/domain/auth";
+import { webAuthnConfigFromEnv } from "@/data";
 import { authContext } from "../server/context";
 import { isSignedIn } from "../server/session";
 import { PasskeyPanel } from "./passkey-panel";
@@ -22,7 +23,7 @@ export async function LoginPage({ next }: { next?: string }) {
             ? "Create a passkey with Touch ID, your phone or a security key. No password is ever stored."
             : "Sign in with the passkey you set up for this app."}
         </p>
-        <PasskeyPanel mode={firstRun ? "register" : "login"} next={next} />
+        <PasskeyPanel mode={firstRun ? "register" : "login"} next={next} appOrigin={webAuthnConfigFromEnv().origin} />
       </div>
     </main>
   );

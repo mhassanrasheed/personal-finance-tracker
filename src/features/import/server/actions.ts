@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { DrizzleImportRepository, getDb, readCsvStatement, UnsupportedStatementError } from "@/data";
-import { type ImportSummary, importStatement } from "@/domain/importing";
+import { AccountChoiceError, applyAccountChoice, type ImportSummary, importStatement } from "@/domain/importing";
 import { requireSession } from "@/features/auth";
 
 const MAX_UPLOAD_BYTES = 5 * 1024 * 1024;
@@ -17,12 +17,16 @@ export async function importCsv(_prev: ImportState, form: FormData): Promise<Imp
   if (file.size > MAX_UPLOAD_BYTES) return { ok: false, error: "That file is over 5 MB. Export a shorter date range." };
 
   try {
-    const statement = readCsvStatement(file.name, new Uint8Array(await file.arrayBuffer()));
+    const choice = form.get("account");
+    const statement = applyAccountChoice(
+      readCsvStatement(file.name, new Uint8Array(await file.arrayBuffer())),
+      typeof choice === "string" && choice !== "" ? choice : undefined,
+    );
     const summary = await importStatement(statement, new DrizzleImportRepository(getDb()));
     revalidatePath("/transactions");
     return { ok: true, summary, fileName: statement.fileName };
   } catch (e) {
-    if (e instanceof UnsupportedStatementError) return { ok: false, error: e.message };
+    if (e instanceof UnsupportedStatementError || e instanceof AccountChoiceError) return { ok: false, error: e.message };
     // Don't echo internal errors (they could include file contents); log a generic line only.
     console.error("CSV import failed:", e instanceof Error ? e.name : "unknown error");
     return { ok: false, error: "The import failed. Nothing was saved. Please try again." };

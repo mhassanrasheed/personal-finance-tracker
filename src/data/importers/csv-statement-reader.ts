@@ -49,7 +49,8 @@ export function readCsvStatement(fileName: string, bytes: Uint8Array): ParsedSta
       return at === undefined ? undefined : cells[at];
     } };
     const result = format.read(row);
-    if (!result.ok) {
+    if (result.ok === "ignore") return;
+    if (result.ok === false) {
       skipped.push({ line, reason: result.reason });
       return;
     }

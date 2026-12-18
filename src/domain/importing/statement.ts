@@ -20,9 +20,11 @@ export interface StatementTransaction {
   raw: Record<string, string>;
 }
 
-/** Which account a file belongs to. One import account per institution. */
+/** Which account a file belongs to. One import account per institution and product. */
 export interface StatementAccount {
   institutionId: string;
+  /** Tells apart products of one bank that share an export format, e.g. "flex" for Monzo Flex. */
+  product?: string;
   type: AccountType;
   displayName: string;
   isLiability: boolean;

@@ -3,6 +3,7 @@
 import { CheckCircle2, FileUp, TriangleAlert } from "lucide-react";
 import Link from "next/link";
 import { useActionState } from "react";
+import { IMPORT_ACCOUNT_CHOICES } from "@/domain/importing";
 import { importCsv, type ImportState } from "../server/actions";
 
 export function ImportForm() {
@@ -18,6 +19,21 @@ export function ImportForm() {
           required
           className="text-sm file:mr-3 file:rounded-lg file:border-0 file:bg-zinc-100 file:px-3 file:py-2 file:text-sm file:font-medium dark:file:bg-zinc-800 dark:file:text-zinc-100"
         />
+        <label className="flex items-center gap-2 text-sm">
+          <span className="text-zinc-600 dark:text-zinc-400">Account</span>
+          <select
+            name="account"
+            defaultValue=""
+            className="rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm dark:border-zinc-700 dark:bg-zinc-900"
+          >
+            <option value="">Detect from file</option>
+            {IMPORT_ACCOUNT_CHOICES.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.label}
+              </option>
+            ))}
+          </select>
+        </label>
         <button
           type="submit"
           disabled={pending}

@@ -25,7 +25,9 @@ export type RowResult =
       /** The bank's own transaction id, when the file has one. */
       id?: string;
     }
-  | { ok: false; reason: string };
+  | { ok: false; reason: string }
+  /** A row that is fine but carries no money, such as a £0 card check. Left out without a warning. */
+  | { ok: "ignore" };
 
 export interface CsvFormat {
   id: string;
@@ -39,13 +41,14 @@ export interface CsvFormat {
 }
 
 const fail = (reason: string): RowResult => ({ ok: false, reason });
+const IGNORE: RowResult = { ok: "ignore" };
 
 function base(row: CsvRow, amountColumn: string, { negate = false } = {}) {
   const date = parseStatementDate(row.get("date"));
   if (!date) return fail("unreadable date");
   const amount = parseMoneyToMinor(row.get(amountColumn));
   if (amount === null) return fail("unreadable amount");
-  if (amount === 0) return fail("zero amount");
+  if (amount === 0) return IGNORE;
   return { date, amountMinor: negate ? -amount : amount };
 }
 

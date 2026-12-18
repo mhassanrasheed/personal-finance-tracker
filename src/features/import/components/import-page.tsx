@@ -3,7 +3,7 @@ import { requireSession } from "@/features/auth";
 import { ImportForm } from "./import-form";
 
 const BANKS = [
-  { name: "Monzo", note: "Uses Monzo's own transaction ids. Spending abroad keeps the original currency." },
+  { name: "Monzo", note: "Uses Monzo's own transaction ids. Spending abroad keeps the original currency. For a Monzo Flex export, choose Monzo Flex as the account." },
   { name: "Starling", note: "Identical rows are told apart by the running balance." },
   { name: "Barclays", note: "The account number column is discarded on import." },
   { name: "American Express", note: "Purchases are stored as money out, payments as money in." },

@@ -21,7 +21,7 @@ export class DrizzleImportRepository implements ImportRepository {
     return row !== undefined;
   }
 
-  /** One "file import" connection and account per institution, created on first import. */
+  /** One "file import" connection per institution, and one account per product, created on first import. */
   private async ensureAccount(tx: Tx, a: StatementAccount): Promise<string> {
     let [conn] = await tx
       .select({ id: connections.id })
@@ -33,7 +33,8 @@ export class DrizzleImportRepository implements ImportRepository {
         .values({ institutionId: a.institutionId, integration: "file_import" })
         .returning({ id: connections.id });
     }
-    const externalId = `file:${a.institutionId}`;
+    // The main product keeps the plain id so accounts created before products existed still match.
+    const externalId = a.product ? `file:${a.institutionId}:${a.product}` : `file:${a.institutionId}`;
     await tx
       .insert(accounts)
       .values({ connectionId: conn!.id, externalId, type: a.type, displayName: a.displayName, isLiability: a.isLiability })

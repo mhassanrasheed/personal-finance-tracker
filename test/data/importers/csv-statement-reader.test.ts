@@ -69,6 +69,17 @@ describe("readCsvStatement (synthetic exports)", () => {
     expect(b.slice(0, 2)).toEqual(a);
   });
 
+  it("leaves out £0 rows, such as card checks, without reporting them as unreadable", () => {
+    const header = fixture("monzo.csv").toString("utf8").split("\n")[0];
+    const csv = Buffer.from(
+      `${header}\ntx_synthetic_0100,02/03/2030,10:00:00,Card payment,Example Transit,,Transport,0.00,GBP,0.00,GBP,,,,CARD CHECK,,,\n` +
+        `tx_synthetic_0101,02/03/2030,11:00:00,Card payment,Sample Grocer,,Groceries,-5.00,GBP,-5.00,GBP,,,,SAMPLE GROCER,,-5.00,\n`,
+    );
+    const s = readCsvStatement("zero.csv", csv);
+    expect(s.transactions).toHaveLength(1);
+    expect(s.skipped).toEqual([]);
+  });
+
   it("refuses an unknown layout and says which columns it found", () => {
     const csv = Buffer.from("When,What,How much\n01/03/2030,Thing,1.00\n");
     expect(() => readCsvStatement("x.csv", csv)).toThrow(UnsupportedStatementError);

@@ -1,12 +1,13 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { eq } from "drizzle-orm";
 import { beforeAll, describe, expect, it } from "vitest";
 import type { Database } from "../../../src/data/db/client";
 import { accounts, rawTransactions, transactions } from "../../../src/data/db/schema";
 import { readCsvStatement } from "../../../src/data/importers/csv-statement-reader";
 import { DrizzleImportRepository } from "../../../src/data/importers/drizzle-import-repository";
 import { DrizzleReferenceDataRepository } from "../../../src/data/repositories/drizzle-reference-data-repository";
-import { importStatement } from "../../../src/domain/importing";
+import { applyAccountChoice, importStatement } from "../../../src/domain/importing";
 import { seedReferenceData } from "../../../src/domain/reference-data";
 import { createTestDb } from "../../helpers/db";
 
@@ -55,5 +56,21 @@ describe("importStatement into Postgres (PGlite)", () => {
     expect(rows.every((r) => Number.isInteger(r.amountMinor) && r.needsReview && r.status === "booked")).toBe(true);
     const raws = await db.select().from(rawTransactions);
     expect(JSON.stringify(raws.map((r) => r.payload))).not.toContain("SYNTHETIC-ACCOUNT");
+  });
+
+  it("keeps Monzo Flex in its own account, apart from the Monzo current account", async () => {
+    const header = fixture("monzo.csv").toString("utf8").split("\n")[0];
+    const flexCsv = Buffer.from(
+      `${header}\ntx_synthetic_flex_0001,05/03/2030,14:00:00,Card payment,Example Store,,Shopping,-60.00,GBP,-60.00,GBP,,,,EXAMPLE STORE,,-60.00,\n`,
+    );
+    const statement = applyAccountChoice(readCsvStatement("flex.csv", flexCsv), "monzo:flex");
+    const summary = await importStatement(statement, repo);
+    expect(summary).toMatchObject({ status: "imported", account: "Monzo Flex", inserted: 1 });
+
+    const [flex] = await db.select().from(accounts).where(eq(accounts.externalId, "file:monzo:flex"));
+    expect(flex).toMatchObject({ type: "flex", isLiability: true, displayName: "Monzo Flex" });
+    const [current] = await db.select().from(accounts).where(eq(accounts.externalId, "file:monzo"));
+    expect(current!.id).not.toBe(flex!.id);
+    expect(await db.select().from(transactions).where(eq(transactions.accountId, flex!.id))).toHaveLength(1);
   });
 });

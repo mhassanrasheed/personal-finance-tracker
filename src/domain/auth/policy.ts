@@ -29,3 +29,16 @@ export function safeReturnPath(next: string | null | undefined): string {
   if (next === "/login" || next.startsWith("/login?") || next.startsWith("/login/")) return "/";
   return next;
 }
+
+/**
+ * Passkeys are bound to one hostname, so the app must always be opened on the
+ * host in APP_ORIGIN (127.0.0.1 and localhost count as different sites, and an
+ * IP address can't hold a passkey at all). Returns the URL to redirect to, or
+ * null when the request is already on the right origin.
+ */
+export function canonicalOriginRedirect(requestUrl: string, appOrigin: string): string | null {
+  const current = new URL(requestUrl);
+  const canonical = new URL(appOrigin);
+  if (current.host === canonical.host && current.protocol === canonical.protocol) return null;
+  return new URL(current.pathname + current.search, canonical).toString();
+}

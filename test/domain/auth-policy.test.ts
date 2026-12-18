@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { canRegisterPasskey, passkeyName, safeReturnPath } from "../../src/domain/auth";
+import { canonicalOriginRedirect, canRegisterPasskey, passkeyName, safeReturnPath } from "../../src/domain/auth";
 
 describe("auth policy", () => {
   it("lets anyone create the first passkey, and only a signed-in user add more", () => {
@@ -24,5 +24,21 @@ describe("auth policy", () => {
     expect(passkeyName("  MacBook   Touch ID ")).toBe("MacBook Touch ID");
     expect(passkeyName("")).toBe("Passkey");
     expect(passkeyName("x".repeat(100))).toHaveLength(60);
+  });
+});
+
+describe("canonicalOriginRedirect", () => {
+  it("does nothing when the request is already on the app origin", () => {
+    expect(canonicalOriginRedirect("http://localhost:3000/transactions?q=a", "http://localhost:3000")).toBeNull();
+  });
+
+  it("moves 127.0.0.1 to localhost, keeping the path and query", () => {
+    expect(canonicalOriginRedirect("http://127.0.0.1:3000/login?next=%2Fimport", "http://localhost:3000")).toBe(
+      "http://localhost:3000/login?next=%2Fimport",
+    );
+  });
+
+  it("treats a different port as a different origin", () => {
+    expect(canonicalOriginRedirect("http://localhost:3001/", "http://localhost:3000")).toBe("http://localhost:3000/");
   });
 });
