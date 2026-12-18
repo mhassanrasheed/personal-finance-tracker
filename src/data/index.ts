@@ -19,6 +19,16 @@ export { DrizzleSyncRepository } from "./sync";
 export { DrizzleConnectionRepository } from "./connections";
 export {
   adapterFor,
+  BankNotListedError,
+  createEnableBankingSession,
+  ENABLE_BANKING_BANKS,
+  type EnableBankingBank,
+  EnableBankingClient,
+  type EnableBankingConfig,
+  enableBankingConfigFromEnv,
+  EnableBankingConfigError,
+  isEnableBankingBank,
+  startEnableBankingAuth,
   exchangeMonzoCode,
   type MonzoConfig,
   monzoAuthorizeUrl,

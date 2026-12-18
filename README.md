@@ -38,7 +38,7 @@ Open **Accounts** in the app. For Starling, create a personal access token in th
 
 For Monzo, create a confidential OAuth client at developers.monzo.com with redirect URL `http://localhost:3000/api/connect/monzo/callback`, put its id and secret in `.env` (`MONZO_CLIENT_ID`, `MONZO_CLIENT_SECRET`), restart the app and press **Connect Monzo**. After signing in, approve access in the Monzo app and press **Finish connecting** within 5 minutes to get your full history. Accounts you imported from Monzo CSVs are taken over without duplicates.
 
-Barclays and Amex live connections are coming next; until then use CSV import.
+For Barclays and American Express, run the app over HTTPS (`npm run dev:https`, which makes a locally trusted certificate with mkcert, and `APP_ORIGIN=https://localhost:3000` in `.env`), because Enable Banking only accepts https redirect URLs. Then register an application in the Enable Banking Control Panel (restricted production mode, redirect URL `https://localhost:3000/api/connect/enable-banking/callback`), save its `.pem` key in `secrets/` (git-ignored), set `ENABLE_BANKING_APP_ID` and `ENABLE_BANKING_PRIVATE_KEY_PATH` in `.env`, restart, and press **Connect Barclays** or **Connect American Express**. Your CSV history is kept; the live connection takes over from the day after your last import. Bank consent lasts up to 90 days, then you reconnect.
 
 ## Importing bank exports
 

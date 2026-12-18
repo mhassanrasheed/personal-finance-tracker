@@ -2,4 +2,4 @@
 export { LoginPage } from "./components/login-page";
 export { SignOutButton } from "./components/sign-out-button";
 export { requireSession } from "./server/session";
-export { consumeOAuthState, createOAuthState } from "./server/oauth-state";
+export { consumeOAuthState, createOAuthState, oauthStateTag } from "./server/oauth-state";

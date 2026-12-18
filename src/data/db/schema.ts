@@ -174,6 +174,12 @@ export const accounts = pgTable(
     cardLast4: text("card_last4"),
     isHidden: boolean("is_hidden").notNull().default(false),
     closedAt: timestamp("closed_at", { withTimezone: true }),
+    /**
+     * Set when a live connection takes over an account that was filled from CSV exports whose rows can't be
+     * matched to the bank's API ids (e.g. Barclays). History up to and including this day comes from the CSVs;
+     * live syncs skip it, so nothing is counted twice.
+     */
+    importedThrough: date("imported_through"),
     ...timestamps,
   },
   (t) => [uniqueIndex("accounts_connection_external_uq").on(t.connectionId, t.externalId)],

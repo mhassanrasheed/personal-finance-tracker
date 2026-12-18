@@ -10,6 +10,8 @@ backups/
 
 # Secrets and keys
 secrets/
+# Local HTTPS certificate and key made by `npm run dev:https` (mkcert)
+certificates/
 *.pem
 *.key
 *.p12

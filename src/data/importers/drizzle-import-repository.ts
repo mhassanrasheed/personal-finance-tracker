@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { and, eq, ne } from "drizzle-orm";
-import { exportsShareProviderIds, type ImportRepository, normaliseDescription, type StatementAccount, type StatementTransaction } from "@/domain/importing";
+import { exportsShareProviderIds, type ImportRepository, LiveAccountImportError, normaliseDescription, type StatementAccount, type StatementTransaction } from "@/domain/importing";
 import type { Database } from "../db/client";
 import { accounts, connections, importFiles, rawTransactions, transactions } from "../db/schema";
 
@@ -23,17 +23,18 @@ export class DrizzleImportRepository implements ImportRepository {
 
   /**
    * One "file import" connection per institution, and one account per product, created on first import.
-   * For banks whose exports share API ids (Monzo), once a live connection has taken the account over
-   * (see DrizzleSyncRepository) imports go to the live account, so history is never split or doubled.
+   * Once a live connection has taken the account over (see DrizzleSyncRepository), Monzo exports go to the
+   * live account (rows merge by id); other banks' exports are refused, as they would double up live history.
    */
   private async ensureAccount(tx: Tx, a: StatementAccount): Promise<string> {
-    if (exportsShareProviderIds(a.institutionId)) {
-      const live = await tx
-        .select({ id: accounts.id })
-        .from(accounts)
-        .innerJoin(connections, eq(connections.id, accounts.connectionId))
-        .where(and(eq(connections.institutionId, a.institutionId), ne(connections.integration, "file_import"), eq(accounts.type, a.type)));
-      if (live.length === 1) return live[0]!.id;
+    const live = await tx
+      .select({ id: accounts.id })
+      .from(accounts)
+      .innerJoin(connections, eq(connections.id, accounts.connectionId))
+      .where(and(eq(connections.institutionId, a.institutionId), ne(connections.integration, "file_import"), eq(accounts.type, a.type)));
+    if (live.length > 0) {
+      if (exportsShareProviderIds(a.institutionId) && live.length === 1) return live[0]!.id;
+      throw new LiveAccountImportError(a.displayName);
     }
 
     let [conn] = await tx

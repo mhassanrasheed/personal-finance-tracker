@@ -109,10 +109,11 @@ export class DrizzleSyncRepository implements SyncRepository {
   }
 
   /**
-   * If this bank's account was first filled from CSV exports, the live connection takes that account
-   * over instead of starting a second one, so history isn't split or doubled. Monzo uses the same
-   * transaction ids in its exports and its API, so overlapping transactions merge row for row.
-   * Only for banks whose exports share API ids, and only when exactly one imported account of the same type exists.
+   * If this bank's account was first filled from CSV exports, the live connection takes that account over
+   * instead of starting a second one (only when exactly one imported account of the same type exists).
+   * - Monzo exports carry the API's transaction ids, so overlapping rows simply merge by id.
+   * - Other banks' exports can't be matched row for row, so the account remembers the last imported day
+   *   (`imported_through`) and live syncs skip everything up to it. Nothing is counted twice.
    */
   private async adoptImportedAccount(connectionId: string, a: ProviderAccount): Promise<void> {
     const [existing] = await this.db
@@ -121,7 +122,7 @@ export class DrizzleSyncRepository implements SyncRepository {
       .where(and(eq(accounts.connectionId, connectionId), eq(accounts.externalId, a.externalId)));
     if (existing) return;
     const [conn] = await this.db.select({ institutionId: connections.institutionId }).from(connections).where(eq(connections.id, connectionId));
-    if (!conn || !exportsShareProviderIds(conn.institutionId)) return;
+    if (!conn) return;
     const candidates = await this.db
       .select({ id: accounts.id })
       .from(accounts)
@@ -134,10 +135,19 @@ export class DrizzleSyncRepository implements SyncRepository {
         ),
       );
     if (candidates.length !== 1) return;
+    const accountId = candidates[0]!.id;
+    let importedThrough: string | null = null;
+    if (!exportsShareProviderIds(conn.institutionId)) {
+      const [last] = await this.db
+        .select({ day: sql<string | null>`max(${transactions.localDate})` })
+        .from(transactions)
+        .where(eq(transactions.accountId, accountId));
+      importedThrough = last?.day ?? null;
+    }
     await this.db
       .update(accounts)
-      .set({ connectionId, externalId: a.externalId, updatedAt: new Date() })
-      .where(eq(accounts.id, candidates[0]!.id));
+      .set({ connectionId, externalId: a.externalId, importedThrough, updatedAt: new Date() })
+      .where(eq(accounts.id, accountId));
   }
 
   async saveBalances(source: Integration, list: { accountId: string; balance: ProviderBalance }[]): Promise<void> {
@@ -163,6 +173,9 @@ export class DrizzleSyncRepository implements SyncRepository {
     runId: string,
     rows: SyncTransaction[],
   ): Promise<{ inserted: number; updated: number; externalIds: Map<SyncTransaction, string> }> {
+    const [account] = await this.db.select({ importedThrough: accounts.importedThrough }).from(accounts).where(eq(accounts.id, accountId));
+    const cutover = account?.importedThrough;
+    if (cutover) rows = rows.filter((r) => r.localDate > cutover);
     const externalIds = new Map<SyncTransaction, string>();
     for (const r of rows) externalIds.set(r, r.externalId ?? `hash:${sha256(r.dedupKey)}`);
     let inserted = 0;

@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { DrizzleImportRepository, getDb, readCsvStatement, UnsupportedStatementError } from "@/data";
-import { AccountChoiceError, applyAccountChoice, type ImportSummary, importStatement } from "@/domain/importing";
+import { AccountChoiceError, applyAccountChoice, type ImportSummary, importStatement, LiveAccountImportError } from "@/domain/importing";
 import { requireSession } from "@/features/auth";
 
 const MAX_UPLOAD_BYTES = 5 * 1024 * 1024;
@@ -26,7 +26,9 @@ export async function importCsv(_prev: ImportState, form: FormData): Promise<Imp
     revalidatePath("/transactions");
     return { ok: true, summary, fileName: statement.fileName };
   } catch (e) {
-    if (e instanceof UnsupportedStatementError || e instanceof AccountChoiceError) return { ok: false, error: e.message };
+    if (e instanceof UnsupportedStatementError || e instanceof AccountChoiceError || e instanceof LiveAccountImportError) {
+      return { ok: false, error: e.message };
+    }
     // Don't echo internal errors (they could include file contents); log a generic line only.
     console.error("CSV import failed:", e instanceof Error ? e.name : "unknown error");
     return { ok: false, error: "The import failed. Nothing was saved. Please try again." };

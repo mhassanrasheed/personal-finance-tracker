@@ -11,3 +11,4 @@ export { parseMoneyToMinor } from "./money";
 export type { ImportRepository } from "./repository";
 export type { ImportSummary, ParsedStatement, StatementAccount, StatementTransaction } from "./statement";
 export { exportsShareProviderIds } from "./shared-ids";
+export { LiveAccountImportError } from "./errors";

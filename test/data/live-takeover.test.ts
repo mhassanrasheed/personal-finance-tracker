@@ -1,7 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { beforeEach, describe, expect, it } from "vitest";
 import { DrizzleConnectionRepository } from "../../src/data/connections";
 import type { Database } from "../../src/data/db/client";
@@ -12,7 +12,7 @@ import { DrizzleImportRepository } from "../../src/data/importers/drizzle-import
 import { DrizzleReferenceDataRepository } from "../../src/data/repositories/drizzle-reference-data-repository";
 import { DrizzleSyncRepository } from "../../src/data/sync/drizzle-sync-repository";
 import { storeConnection } from "../../src/domain/connections";
-import { importStatement } from "../../src/domain/importing";
+import { importStatement, LiveAccountImportError } from "../../src/domain/importing";
 import type { Integration, ProviderAdapter, ProviderTransaction } from "../../src/domain/ports/provider-adapter";
 import { seedReferenceData } from "../../src/domain/reference-data";
 import { syncConnection } from "../../src/domain/sync";
@@ -80,10 +80,28 @@ describe("live connection taking over CSV-imported accounts (PGlite)", () => {
     expect((await db.select().from(connections).where(eq(connections.integration, "file_import"))).length).toBe(1);
   });
 
-  it("Starling: exports have no ids, so the imported account is left alone", async () => {
+  it("banks without shared ids: the live account takes over, skipping days the CSVs already cover", async () => {
     await importStatement(readCsvStatement("starling.csv", fixture("starling.csv")), new DrizzleImportRepository(db));
+    const [imported] = await db.select().from(accounts);
+    const before = await countFor(imported!.id);
+    const [row] = await db.select({ last: sql<string>`max(${transactions.localDate})::text` }).from(transactions);
+    const last = row!.last;
+
     const id = await storeConnection(deps, "starling", "starling_pat", { accessToken: "fake" });
-    await syncConnection({ repo: syncRepo, credentials: deps.credentials, adapter: fakeAdapter("starling_pat", "acc_fake_live", []) }, id, "initial");
-    expect(await db.select().from(accounts)).toHaveLength(2);
+    const adapter = fakeAdapter("starling_pat", "acc_fake_live", [
+      liveTx("feed_fake_old", -300, last), // same day as the last CSV row: skipped
+      liveTx("feed_fake_new", -999, "2031-01-05"), // after it: kept
+    ]);
+    await syncConnection({ repo: syncRepo, credentials: deps.credentials, adapter }, id, "initial");
+
+    const all = await db.select().from(accounts);
+    expect(all).toHaveLength(1);
+    expect(all[0]).toMatchObject({ id: imported!.id, connectionId: id, importedThrough: last });
+    expect(await countFor(imported!.id)).toBe(before + 1);
+
+    // A later export for that bank would double up live history, so it's refused.
+    await expect(
+      importStatement({ ...readCsvStatement("starling-later.csv", fixture("starling.csv")), fileHash: "different-file" }, new DrizzleImportRepository(db)),
+    ).rejects.toBeInstanceOf(LiveAccountImportError);
   });
 });
