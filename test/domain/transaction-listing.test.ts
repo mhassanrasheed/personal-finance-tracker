@@ -1,0 +1,43 @@
+import { describe, expect, it } from "vitest";
+import { filterToQuery, monthRange, parseTransactionFilter } from "../../src/domain/transactions";
+
+const ACC = "0b6a8e5e-7f8e-4c1a-9a2b-1c2d3e4f5a6b";
+
+describe("parseTransactionFilter", () => {
+  it("keeps valid values", () => {
+    expect(parseTransactionFilter({ q: " coffee ", account: ACC, month: "2030-03", direction: "out", page: "2" })).toEqual({
+      search: "coffee",
+      accountId: ACC,
+      month: "2030-03",
+      direction: "out",
+      page: 2,
+    });
+  });
+
+  it("drops malformed values instead of passing them on", () => {
+    expect(parseTransactionFilter({ account: "1; drop table", month: "2030-13", direction: "sideways", page: "-4" })).toEqual({ page: 1 });
+    expect(parseTransactionFilter({ page: "abc" }).page).toBe(1);
+    expect(parseTransactionFilter({ q: "x".repeat(500) }).search).toHaveLength(100);
+  });
+
+  it("uses the first value when a parameter repeats", () => {
+    expect(parseTransactionFilter({ q: ["a", "b"] }).search).toBe("a");
+  });
+});
+
+describe("filterToQuery", () => {
+  it("round-trips and leaves out defaults", () => {
+    const f = parseTransactionFilter({ q: "tea & cake", month: "2030-03" });
+    expect(filterToQuery(f)).toBe("?q=tea+%26+cake&month=2030-03");
+    expect(filterToQuery(f, { page: 3 })).toBe("?q=tea+%26+cake&month=2030-03&page=3");
+    expect(filterToQuery({ page: 1 })).toBe("");
+  });
+});
+
+describe("monthRange", () => {
+  it("knows month lengths, including leap years", () => {
+    expect(monthRange("2030-02")).toEqual({ from: "2030-02-01", to: "2030-02-28" });
+    expect(monthRange("2032-02")).toEqual({ from: "2032-02-01", to: "2032-02-29" });
+    expect(monthRange("2030-12")).toEqual({ from: "2030-12-01", to: "2030-12-31" });
+  });
+});

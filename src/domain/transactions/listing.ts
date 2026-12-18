@@ -1,0 +1,93 @@
+import type { TxKind } from "../model/values";
+
+export const PAGE_SIZE = 50;
+
+/** What the Transactions page can filter by. Everything is optional. */
+export interface TransactionFilter {
+  search?: string;
+  accountId?: string;
+  /** "YYYY-MM" */
+  month?: string;
+  direction?: "in" | "out";
+  page: number;
+}
+
+export interface TransactionListItem {
+  id: string;
+  localDate: string;
+  description: string;
+  counterparty: string | null;
+  amountMinor: number;
+  currency: string;
+  originalAmountMinor: number | null;
+  originalCurrency: string | null;
+  accountName: string;
+  categoryName: string | null;
+  providerCategory: string | null;
+  kind: TxKind;
+  needsReview: boolean;
+}
+
+export interface TransactionPage {
+  items: TransactionListItem[];
+  total: number;
+  /** Sum of money in and money out across all matching rows, not just this page. */
+  totalInMinor: number;
+  totalOutMinor: number;
+}
+
+export interface AccountOption {
+  id: string;
+  name: string;
+}
+
+/** Port: read model for the transaction list. Implemented in src/data/repositories. */
+export interface TransactionQueryRepository {
+  list(filter: TransactionFilter, limit: number, offset: number): Promise<TransactionPage>;
+  accounts(): Promise<AccountOption[]>;
+}
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const MONTH = /^\d{4}-(0[1-9]|1[0-2])$/;
+
+type Params = Record<string, string | string[] | undefined>;
+const first = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v);
+
+/**
+ * Turns URL query parameters into a safe filter. Anything malformed is dropped rather than
+ * passed to the database, so a hand-edited URL can't cause an error.
+ */
+export function parseTransactionFilter(params: Params): TransactionFilter {
+  const search = first(params.q)?.trim().slice(0, 100);
+  const accountId = first(params.account);
+  const month = first(params.month);
+  const direction = first(params.direction);
+  const page = Number.parseInt(first(params.page) ?? "1", 10);
+  return {
+    ...(search && { search }),
+    ...(accountId && UUID.test(accountId) && { accountId }),
+    ...(month && MONTH.test(month) && { month }),
+    ...((direction === "in" || direction === "out") && { direction }),
+    page: Number.isFinite(page) && page >= 1 && page <= 100_000 ? page : 1,
+  };
+}
+
+/** Query string for a filter, e.g. for pagination links. Leaves out empty values. */
+export function filterToQuery(filter: TransactionFilter, overrides: Partial<TransactionFilter> = {}): string {
+  const f = { ...filter, ...overrides };
+  const p = new URLSearchParams();
+  if (f.search) p.set("q", f.search);
+  if (f.accountId) p.set("account", f.accountId);
+  if (f.month) p.set("month", f.month);
+  if (f.direction) p.set("direction", f.direction);
+  if (f.page > 1) p.set("page", String(f.page));
+  const s = p.toString();
+  return s ? `?${s}` : "";
+}
+
+/** First and last day of a "YYYY-MM" month, as "YYYY-MM-DD". */
+export function monthRange(month: string): { from: string; to: string } {
+  const [y, m] = month.split("-").map(Number) as [number, number];
+  const last = new Date(Date.UTC(y, m, 0)).getUTCDate();
+  return { from: `${month}-01`, to: `${month}-${String(last).padStart(2, "0")}` };
+}
