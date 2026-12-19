@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { filterToQuery, monthRange, parseTransactionFilter } from "../../src/domain/transactions";
+import { filterToQuery, groupByDay, isFiltered, monthRange, parseTransactionFilter, type TransactionListItem } from "../../src/domain/transactions";
 
 const ACC = "0b6a8e5e-7f8e-4c1a-9a2b-1c2d3e4f5a6b";
 
@@ -58,5 +58,34 @@ describe("category filter and sort", () => {
     expect(parseTransactionFilter({ category: "groceries", sort: "random" })).toEqual({ page: 1 });
     expect(parseTransactionFilter({ sort: "date" })).toEqual({ page: 1 });
     expect(parseTransactionFilter({ sort: "toString" })).toEqual({ page: 1 });
+  });
+});
+
+describe("groupByDay", () => {
+  const item = (id: string, localDate: string) => ({ id, localDate }) as TransactionListItem;
+
+  it("puts rows under their day in the order given, with the day's own total and count", () => {
+    const groups = groupByDay(
+      [item("a", "2030-03-02"), item("b", "2030-03-02"), item("c", "2030-03-01")],
+      [
+        { day: "2030-03-01", totalMinor: -900, count: 4 },
+        { day: "2030-03-02", totalMinor: 150, count: 2 },
+      ],
+    );
+    expect(groups.map((g) => [g.day, g.totalMinor, g.count, g.items.map((t) => t.id)])).toEqual([
+      ["2030-03-02", 150, 2, ["a", "b"]],
+      ["2030-03-01", -900, 4, ["c"]],
+    ]);
+  });
+
+  it("has nothing to show for an empty page", () => {
+    expect(groupByDay([], [])).toEqual([]);
+  });
+});
+
+describe("isFiltered", () => {
+  it("ignores sorting and paging", () => {
+    expect(isFiltered({ page: 3, sort: "amount" })).toBe(false);
+    expect(isFiltered({ page: 1, month: "2030-03" })).toBe(true);
   });
 });

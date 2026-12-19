@@ -11,12 +11,12 @@ export function TransferAction({
   action,
   fields,
   label,
-  primary = false,
+  quiet = false,
 }: {
   action: keyof typeof ACTIONS;
   fields: Record<string, string>;
   label: string;
-  primary?: boolean;
+  quiet?: boolean;
 }) {
   const [state, run, pending] = useActionState<TransferActionState, FormData>(ACTIONS[action], null);
   return (
@@ -24,8 +24,8 @@ export function TransferAction({
       {Object.entries(fields).map(([k, v]) => (
         <input key={k} type="hidden" name={k} value={v} />
       ))}
-      <Button type="submit" disabled={pending} size="sm" variant={primary ? "primary" : "secondary"}>
-        {pending ? "Saving…" : label}
+      <Button type="submit" disabled={pending} size="sm" variant={quiet ? "quiet" : "secondary"} className={quiet ? "-ml-3" : ""}>
+        {pending ? "Saving..." : label}
       </Button>
       {state && !state.ok && <span className="text-xs text-negative">{state.error}</span>}
     </form>

@@ -3,6 +3,7 @@ import { alias } from "drizzle-orm/pg-core";
 import {
   type AccountOption,
   type CategoryFilterOption,
+  type DayTotal,
   KIND_GROUPS,
   monthRange,
   type TransactionFilter,
@@ -42,6 +43,18 @@ export class DrizzleTransactionQueryRepository implements TransactionQueryReposi
       conditions.push(or(eq(transactions.categoryId, f.categoryId), inArray(transactions.categoryId, children)));
     }
     return and(...conditions);
+  }
+
+  /** Totals for the days on a page, over every matching row, as a day can run over two pages. */
+  private async dayTotals(where: SQL | undefined, days: string[]): Promise<DayTotal[]> {
+    if (days.length === 0) return [];
+    const rows = await this.db
+      .select({ day: transactions.localDate, total: sum(transactions.amountMinor), count: count() })
+      .from(transactions)
+      .where(and(where, inArray(transactions.localDate, days)))
+      .groupBy(transactions.localDate)
+      .orderBy(desc(transactions.localDate));
+    return rows.map((r) => ({ day: r.day, totalMinor: Number(r.total ?? 0), count: r.count }));
   }
 
   async list(filter: TransactionFilter, limit: number, offset: number): Promise<TransactionPage> {
@@ -95,8 +108,10 @@ export class DrizzleTransactionQueryRepository implements TransactionQueryReposi
         .from(transactions)
         .where(where),
     ]);
+    const byDate = (filter.sort ?? "date") === "date";
     return {
       items: rows,
+      days: byDate ? await this.dayTotals(where, [...new Set(rows.map((r) => r.localDate))]) : [],
       total: totals?.n ?? 0,
       totalInMinor: Number(totals?.totalIn ?? 0),
       totalOutMinor: Number(totals?.totalOut ?? 0),

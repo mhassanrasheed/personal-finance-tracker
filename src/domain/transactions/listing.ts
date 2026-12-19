@@ -42,8 +42,19 @@ export interface TransactionListItem {
   linkedAccountName: string | null;
 }
 
+/** All of a day's matching rows, including any on another page. */
+export interface DayTotal {
+  /** "YYYY-MM-DD" */
+  day: string;
+  /** Signed: money in less money out. */
+  totalMinor: number;
+  count: number;
+}
+
 export interface TransactionPage {
   items: TransactionListItem[];
+  /** One for each day on this page when sorted by date, otherwise empty. */
+  days: DayTotal[];
   total: number;
   /** Sum of money in and money out across all matching rows, not just this page. */
   totalInMinor: number;
@@ -60,6 +71,27 @@ export interface CategoryFilterOption {
   id: string;
   label: string;
 }
+
+export interface DayGroup extends DayTotal {
+  items: TransactionListItem[];
+}
+
+/** Puts a page's rows under their days, keeping the order. `count` can be more than the rows listed, as a day may run over two pages. */
+export function groupByDay(items: readonly TransactionListItem[], days: readonly DayTotal[]): DayGroup[] {
+  const groups = new Map(days.map((d) => [d.day, { ...d, items: [] as TransactionListItem[] }]));
+  const order: DayGroup[] = [];
+  for (const t of items) {
+    const group = groups.get(t.localDate);
+    if (!group) continue;
+    if (group.items.length === 0) order.push(group);
+    group.items.push(t);
+  }
+  return order;
+}
+
+/** Whether anything narrows the list down (sorting doesn't). */
+export const isFiltered = (f: TransactionFilter): boolean =>
+  Boolean(f.search || f.accountId || f.month || f.direction || f.type || f.categoryId);
 
 /** Port: read model for the transaction list. Implemented in src/data/repositories. */
 export interface TransactionQueryRepository {

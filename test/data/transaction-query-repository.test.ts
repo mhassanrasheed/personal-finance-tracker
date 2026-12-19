@@ -39,6 +39,20 @@ describe("DrizzleTransactionQueryRepository (on real Postgres via PGlite)", () =
     expect(page.totalOutMinor).toBe(all.items.filter((t) => t.amountMinor < 0).reduce((s, t) => s + t.amountMinor, 0));
   });
 
+  it("totals each day over every matching row, even when the day runs on to another page", async () => {
+    const all = await repo.list({ page: 1 }, 100, 0);
+    const busiest = [...all.days].sort((a, b) => b.count - a.count)[0]!;
+    expect(busiest.count).toBeGreaterThan(1);
+    const rows = all.items.filter((t) => t.localDate === busiest.day);
+    expect(busiest).toEqual({ day: busiest.day, count: rows.length, totalMinor: rows.reduce((s, t) => s + t.amountMinor, 0) });
+
+    const onePerPage = await repo.list({ page: 1 }, 1, all.items.indexOf(rows[0]!));
+    expect(onePerPage.days).toEqual([busiest]);
+    const filtered = await repo.list({ direction: "in", page: 1 }, 100, 0);
+    expect(filtered.days.reduce((s, d) => s + d.totalMinor, 0)).toBe(filtered.totalInMinor);
+    expect((await repo.list({ sort: "amount", page: 1 }, 100, 0)).days).toEqual([]);
+  });
+
   it("searches description and counterparty, case-insensitively", async () => {
     const page = await repo.list({ search: "example coffee", page: 1 }, 50, 0);
     expect(page.total).toBe(3); // one Monzo, two Starling
