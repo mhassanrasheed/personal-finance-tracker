@@ -171,14 +171,16 @@ Every link can be confirmed or broken by you in the UI, and a broken link become
 
 ## 6. Categorisation engine
 
-Pipeline for each transaction, stopping at the first confident answer:
+**Built (Milestone 3, batch 3):** `src/domain/categorisation` (pure `categorise` and the `categoriseTransactions` use case) with storage in `src/data/categorisation`. It runs after kind classification and transfer pairing, on rows with no category. Rows categorised by you (`user`) or by AI review are never touched. For each row, the first answer wins:
 
-1. **User override**: `category_source = user` is never changed automatically.
-2. **Kind-implied category**: transfers, repayments, savings, income and remittances get their fixed categories.
-3. **Rules** in priority order: user rules (priority 10), then learned rules (priority 100). Match on merchant, description contains or regex, counterparty, with optional account, amount range and direction.
-4. **Merchant default**: the merchant's `default_category_id`, learned from your history (majority category with at least 3 uses).
-5. **Provider category mapping**: Monzo and Starling categories mapped to ours (for example Monzo `eating_out` → `eating-out`).
-6. **Otherwise**: category `other`, `needs_review = true`.
+1. **Your rules** (`category_rules`, enabled, lowest priority first): match on merchant, description contains, description regex or counterparty, optionally narrowed by account, amount range and direction. A rule can also set the kind (never over a kind you set by hand). Hits are counted.
+2. **Kind**: transfers → Transfers between my accounts, repayments → Credit card and Flex repayments, savings → Savings and investments, remittances → International transfers, income → Income (Salary when the text says salary/payroll/wages), cash → Cash, fees and interest → Fees and interest.
+3. **Merchant memory**: each row gets a merchant by a normalised key ("TESCO STORES 3291 LONDON" → `tesco`). A merchant's usual category is learned once you or AI review have used one category for it at least 3 times and in two thirds of cases; a default set on the merchant wins.
+4. **Well-known UK merchants** (supermarkets, coffee chains, delivery apps, TfL and rail, fuel, streaming, phone and energy companies...).
+5. **The bank's category**: Monzo and Starling codes mapped to ours (Monzo "general" and Starling "PAYMENTS" are too vague and skipped).
+6. **Otherwise** "Other", with `needs_review = true` (these go to the AI review export).
+
+When transfer pairing changes a row's kind, its automatic category is cleared so it is worked out again. `npm run classify -- --redo` re-runs everything automatic.
 
 **Learning from corrections:** when you change a category, the app offers "apply to all from this merchant". Accepting creates a user rule and re-categorises past rows that weren't set by hand.
 

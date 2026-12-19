@@ -47,6 +47,11 @@ export class DrizzleTransferRepository implements TransferRepository {
           .update(transactions)
           .set({ kind: p.kind, kindSource: "rule", updatedAt: new Date() })
           .where(and(inArray(transactions.id, [p.outId, p.inId]), ne(transactions.kindSource, "user")));
+        // The kind changed, so an automatic category may be wrong now: clear it to be worked out again.
+        await tx
+          .update(transactions)
+          .set({ categoryId: null, categorySource: "default", categoryRuleId: null })
+          .where(and(inArray(transactions.id, [p.outId, p.inId]), inArray(transactions.categorySource, ["rule", "provider", "default"])));
       }
     });
   }

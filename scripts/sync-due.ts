@@ -1,6 +1,7 @@
 import {
   adapterFor,
   createDatabase,
+  DrizzleCategorisationRepository,
   DrizzleClassificationRepository,
   DrizzleTransferRepository,
   DrizzleScheduleRepository,
@@ -10,6 +11,7 @@ import {
 } from "../src/data";
 import { classifyTransactions } from "../src/domain/classification";
 import { linkTransfers } from "../src/domain/transfers";
+import { categoriseTransactions } from "../src/domain/categorisation";
 import { runDueSyncs } from "../src/domain/scheduling";
 import { loadEnv } from "./load-env";
 
@@ -33,6 +35,7 @@ try {
   for (const r of report.results) console.log(`- ${r.status}`);
   await classifyTransactions(new DrizzleClassificationRepository(db));
   await linkTransfers(new DrizzleTransferRepository(db));
+  await categoriseTransactions(new DrizzleCategorisationRepository(db));
 } finally {
   await close();
 }

@@ -1,11 +1,12 @@
-import { createDatabase, DrizzleClassificationRepository, DrizzleTransferRepository } from "../src/data";
+import { createDatabase, DrizzleCategorisationRepository, DrizzleClassificationRepository, DrizzleTransferRepository } from "../src/data";
+import { categoriseTransactions } from "../src/domain/categorisation";
 import { classifyTransactions } from "../src/domain/classification";
 import { linkTransfers } from "../src/domain/transfers";
 import { loadEnv } from "./load-env";
 
 /**
- * Usage: npm run classify            (gives a kind to transactions that have none yet, then pairs transfers)
- *        npm run classify -- --redo  (re-runs the rules over everything not set by hand or linked)
+ * Usage: npm run classify            (types new transactions, pairs transfers, then categorises)
+ *        npm run classify -- --redo  (re-runs the type and category rules over everything not set by hand)
  * Prints counts per kind only, never transaction details.
  */
 loadEnv();
@@ -19,6 +20,8 @@ try {
   for (const [kind, n] of Object.entries(report.byKind).sort((a, b) => b[1] - a[1])) console.log(`  ${kind}: ${n}`);
   const { linked } = await linkTransfers(new DrizzleTransferRepository(db));
   console.log(`Linked ${linked} transfer pair(s) between your accounts.`);
+  const cats = await categoriseTransactions(new DrizzleCategorisationRepository(db), { redo: process.argv.includes("--redo") });
+  console.log(`Categorised ${cats.checked} transaction(s); ${cats.needsReview} left as Other for review.`);
 } finally {
   await close();
 }

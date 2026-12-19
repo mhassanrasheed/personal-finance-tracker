@@ -30,11 +30,11 @@ export function TransactionTable({ items }: { items: TransactionListItem[] }) {
                 </div>
               </td>
               <td className="hidden px-4 py-3 md:table-cell">
-                {t.categoryName ? (
+                {t.categoryName && !t.needsReview ? (
                   <span>{t.categoryName}</span>
                 ) : (
                   <span className="rounded-full bg-amber-50 px-2 py-0.5 text-xs text-amber-700 dark:bg-amber-500/10 dark:text-amber-400">
-                    {t.providerCategory ? `${t.providerCategory} · to review` : "To review"}
+                    {t.categoryName ?? t.providerCategory ?? "Uncategorised"} · to review
                   </span>
                 )}
               </td>
