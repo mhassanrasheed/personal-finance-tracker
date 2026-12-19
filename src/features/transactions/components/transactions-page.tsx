@@ -11,7 +11,7 @@ type SearchParams = Promise<Record<string, string | string[] | undefined>>;
 export async function TransactionsPage({ searchParams }: { searchParams: SearchParams }) {
   const filter = parseTransactionFilter(await searchParams);
   const data = await loadTransactions(filter);
-  const filtered = Boolean(filter.search || filter.accountId || filter.month || filter.direction);
+  const filtered = Boolean(filter.search || filter.accountId || filter.month || filter.direction || filter.type || filter.categoryId);
 
   return (
     <>
@@ -29,7 +29,7 @@ export async function TransactionsPage({ searchParams }: { searchParams: SearchP
         </div>
       ) : (
         <>
-          <TransactionFilters filter={filter} accounts={data.accounts} />
+          <TransactionFilters filter={filter} accounts={data.accounts} categories={data.categories} />
           <div className="mb-4 flex flex-wrap gap-x-6 gap-y-1 text-sm text-zinc-500">
             <span>
               {data.total.toLocaleString("en-GB")} transaction{data.total === 1 ? "" : "s"}

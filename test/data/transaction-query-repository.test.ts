@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { eq } from "drizzle-orm";
+import { eq, inArray } from "drizzle-orm";
 import { beforeAll, describe, expect, it } from "vitest";
 import type { Database } from "../../src/data/db/client";
 import { transactions } from "../../src/data/db/schema";
@@ -47,6 +47,23 @@ describe("DrizzleTransactionQueryRepository (on real Postgres via PGlite)", () =
   it("treats % and _ in a search literally", async () => {
     expect((await repo.list({ search: "%", page: 1 }, 50, 0)).total).toBe(0);
     expect((await repo.list({ search: "_", page: 1 }, 50, 0)).total).toBe(0);
+  });
+
+  it("filters by category (a parent includes its children) and sorts by category or amount", async () => {
+    const options = await repo.categories();
+    const id = (label: string) => options.find((o) => o.label === label)!.id;
+    expect(options.map((o) => o.label)).toContain("Restaurants and takeaways › Coffee and snacks");
+    const all = await db.select().from(transactions).orderBy(transactions.id);
+    await db.update(transactions).set({ categoryId: id("Restaurants and takeaways › Coffee and snacks") }).where(eq(transactions.id, all[0]!.id));
+    await db.update(transactions).set({ categoryId: id("Groceries") }).where(eq(transactions.id, all[1]!.id));
+    expect((await repo.list({ categoryId: id("Restaurants and takeaways"), page: 1 }, 50, 0)).items.map((t) => t.id)).toEqual([all[0]!.id]);
+    expect((await repo.list({ categoryId: id("Groceries"), page: 1 }, 50, 0)).total).toBe(1);
+
+    const byCategory = (await repo.list({ sort: "category", page: 1 }, 50, 0)).items;
+    expect(byCategory.slice(0, 2).map((t) => t.categoryName)).toEqual(["Coffee and snacks", "Groceries"]);
+    const byAmount = (await repo.list({ sort: "amount", page: 1 }, 50, 0)).items.map((t) => Math.abs(t.amountMinor));
+    expect([...byAmount].sort((a, b) => b - a)).toEqual(byAmount);
+    await db.update(transactions).set({ categoryId: null }).where(inArray(transactions.id, [all[0]!.id, all[1]!.id]));
   });
 
   it("filters by account, month and direction", async () => {

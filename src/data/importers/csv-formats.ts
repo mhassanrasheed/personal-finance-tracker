@@ -21,6 +21,8 @@ export type RowResult =
       descriptionRaw: string;
       counterparty?: string;
       providerCategory?: string;
+      /** Country column as written in the file (normalised by the reader). */
+      country?: string;
       balanceMinor?: number | null;
       /** The bank's own transaction id, when the file has one. */
       id?: string;
@@ -143,6 +145,8 @@ export const AMEX_CSV: CsvFormat = {
       currency: "GBP",
       descriptionRaw: desc || row.get("appears on your statement as")?.trim() || "American Express transaction",
       providerCategory: row.get("category")?.trim() || undefined,
+      // The address columns are dropped; only the country is kept, for trips.
+      country: row.get("country")?.trim() || undefined,
     };
   },
 };

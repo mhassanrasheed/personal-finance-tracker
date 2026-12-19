@@ -31,7 +31,7 @@ const tx = (over: Record<string, unknown>) => ({
   settled: "2030-05-21T09:00:00Z",
   category: "eating_out",
   scheme: "mastercard",
-  merchant: { name: "Example Cafe", address: { address: "1 Example Street", postcode: "AB1 2CD" } },
+  merchant: { name: "Example Cafe", address: { address: "1 Example Street", postcode: "AB1 2CD", country: "GBR" } },
   ...over,
 });
 
@@ -87,6 +87,11 @@ describe("MonzoAdapter", () => {
     const raw = JSON.stringify(txs.map((t) => t.raw));
     expect(raw).not.toContain("Example Street");
     expect(raw).not.toContain("9990000");
+    // Only the country survives from the merchant's address (for trips).
+    expect(txs[0]).toMatchObject({ merchantCountry: "GBR" });
+    expect(txs[2]!.merchantCountry).toBeUndefined();
+    expect((txs[0]!.raw as { merchant: unknown }).merchant).toEqual({ name: "Example Cafe", address: { country: "GBR" } });
+    expect(raw).not.toContain("AB1 2CD");
   });
 
   it("pages forward from the last transaction id", async () => {

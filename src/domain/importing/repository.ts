@@ -15,4 +15,9 @@ export interface ImportRepository {
     fileHash: string;
     transactions: StatementTransaction[];
   }): Promise<{ inserted: number; duplicates: number }>;
+  /**
+   * Adds the shop's country to rows of this account that were stored without one (for example
+   * imported before countries were kept). Never creates an account. Returns how many rows changed.
+   */
+  fillMissingCountries(account: StatementAccount, rows: { externalId: string; merchantCountry: string }[]): Promise<number>;
 }

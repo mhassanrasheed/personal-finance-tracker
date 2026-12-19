@@ -1,11 +1,19 @@
 import { Search } from "lucide-react";
-import { type AccountOption, KIND_GROUPS, type TransactionFilter } from "@/domain/transactions";
+import { type AccountOption, type CategoryFilterOption, KIND_GROUPS, TRANSACTION_SORTS, type TransactionFilter } from "@/domain/transactions";
 
 const field =
   "rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm dark:border-zinc-700 dark:bg-zinc-900 dark:[color-scheme:dark]";
 
 /** Plain GET form: filters live in the URL, so they can be bookmarked and work without JavaScript. */
-export function TransactionFilters({ filter, accounts }: { filter: TransactionFilter; accounts: AccountOption[] }) {
+export function TransactionFilters({
+  filter,
+  accounts,
+  categories,
+}: {
+  filter: TransactionFilter;
+  accounts: AccountOption[];
+  categories: CategoryFilterOption[];
+}) {
   return (
     <form method="get" className="mb-6 flex flex-wrap items-end gap-3">
       <label className="flex min-w-56 flex-1 flex-col gap-1 text-xs text-zinc-500">
@@ -45,6 +53,27 @@ export function TransactionFilters({ filter, accounts }: { filter: TransactionFi
           {Object.entries(KIND_GROUPS).map(([key, g]) => (
             <option key={key} value={key}>
               {g.label}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label className="flex flex-col gap-1 text-xs text-zinc-500">
+        Category
+        <select name="category" defaultValue={filter.categoryId ?? ""} className={field}>
+          <option value="">All categories</option>
+          {categories.map((c) => (
+            <option key={c.id} value={c.id}>
+              {c.label}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label className="flex flex-col gap-1 text-xs text-zinc-500">
+        Sort
+        <select name="sort" defaultValue={filter.sort ?? "date"} className={field}>
+          {Object.entries(TRANSACTION_SORTS).map(([key, label]) => (
+            <option key={key} value={key}>
+              {label}
             </option>
           ))}
         </select>

@@ -344,6 +344,8 @@ export const transactions = pgTable(
     counterparty: text("counterparty"),
     merchantId: uuid("merchant_id").references(() => merchants.id),
     providerCategory: text("provider_category"),
+    /** ISO 3166 alpha-2 country of the shop or cash machine, when the provider says (never the address). */
+    merchantCountry: char("merchant_country", { length: 2 }),
     kind: txKindEnum("kind").notNull().default("other"),
     kindSource: categorySourceEnum("kind_source").notNull().default("default"),
     paymentMethod: paymentMethodEnum("payment_method").notNull().default("other"),
@@ -505,3 +507,16 @@ export const reviewBatches = pgTable("review_batches", {
   appliedCount: integer("applied_count").notNull().default(0),
   rulesCreated: integer("rules_created").notNull().default(0),
 });
+
+/** A trip you define by dates. Spending abroad in that window is totalled per country. */
+export const trips = pgTable(
+  "trips",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    name: text("name").notNull(),
+    startDate: date("start_date").notNull(),
+    endDate: date("end_date").notNull(),
+    ...timestamps,
+  },
+  (t) => [index("trips_start_idx").on(t.startDate), check("trips_dates_ordered", sql`${t.endDate} >= ${t.startDate}`)],
+);

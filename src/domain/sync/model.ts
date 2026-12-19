@@ -19,6 +19,8 @@ export interface SyncTransaction {
   description: string;
   counterparty: string | null;
   providerCategory: string | null;
+  /** ISO alpha-2, or null when unknown. */
+  merchantCountry: string | null;
   raw: unknown;
 }
 

@@ -1,6 +1,7 @@
 import { APP_TIME_ZONE } from "../importing/dates";
 import { cleanDescription, dedupKeys } from "../importing/dedup";
 import type { ProviderTransaction } from "../ports/provider-adapter";
+import { normaliseCountry } from "../trips/country";
 import type { SyncTransaction } from "./model";
 
 /** The UK calendar day an instant falls on, e.g. 00:30 BST on 1 June is "2030-06-01". */
@@ -40,6 +41,7 @@ export function normaliseTransactions(txs: ProviderTransaction[]): SyncTransacti
       description: description || "(no description)",
       counterparty: t.counterparty ?? null,
       providerCategory: t.providerCategory ?? null,
+      merchantCountry: normaliseCountry(t.merchantCountry),
       raw: t.raw,
     };
   });

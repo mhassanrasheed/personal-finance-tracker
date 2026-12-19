@@ -8,6 +8,7 @@ import {
   type StatementTransaction,
   ukLocalToInstant,
 } from "@/domain/importing";
+import { normaliseCountry } from "@/domain/trips";
 import { type CsvRow, detectFormat, CSV_FORMATS, type RowResult } from "./csv-formats";
 
 export class UnsupportedStatementError extends Error {
@@ -70,20 +71,24 @@ export function readCsvStatement(fileName: string, bytes: Uint8Array): ParsedSta
     })),
   );
 
-  const transactions: StatementTransaction[] = good.map(({ r, raw }, i) => ({
-    externalId: r.id ?? `hash:${sha256(`${format.id}|${keys[i]}`)}`,
-    localDate: r.date,
-    occurredAt: ukLocalToInstant(r.date, r.time),
-    amountMinor: r.amountMinor,
-    currency: r.currency,
-    ...(r.originalAmountMinor !== undefined && { originalAmountMinor: r.originalAmountMinor }),
-    ...(r.originalCurrency !== undefined && { originalCurrency: r.originalCurrency }),
-    descriptionRaw: r.descriptionRaw,
-    description: cleanDescription(r.descriptionRaw),
-    ...(r.counterparty !== undefined && { counterparty: r.counterparty }),
-    ...(r.providerCategory !== undefined && { providerCategory: r.providerCategory }),
-    raw,
-  }));
+  const transactions: StatementTransaction[] = good.map(({ r, raw }, i) => {
+    const merchantCountry = normaliseCountry(r.country);
+    return {
+      externalId: r.id ?? `hash:${sha256(`${format.id}|${keys[i]}`)}`,
+      localDate: r.date,
+      occurredAt: ukLocalToInstant(r.date, r.time),
+      amountMinor: r.amountMinor,
+      currency: r.currency,
+      ...(r.originalAmountMinor !== undefined && { originalAmountMinor: r.originalAmountMinor }),
+      ...(r.originalCurrency !== undefined && { originalCurrency: r.originalCurrency }),
+      descriptionRaw: r.descriptionRaw,
+      description: cleanDescription(r.descriptionRaw),
+      ...(r.counterparty !== undefined && { counterparty: r.counterparty }),
+      ...(r.providerCategory !== undefined && { providerCategory: r.providerCategory }),
+      ...(merchantCountry && { merchantCountry }),
+      raw,
+    };
+  });
 
   return {
     format: format.id,

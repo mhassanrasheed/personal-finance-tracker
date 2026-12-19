@@ -228,6 +228,7 @@ export class DrizzleSyncRepository implements SyncRepository {
                 description: r.description,
                 counterparty: r.counterparty,
                 providerCategory: r.providerCategory,
+                merchantCountry: r.merchantCountry,
                 fingerprint: sha256([accountId, r.localDate, r.amountMinor, normaliseDescription(r.description)].join("|")),
               };
             }),
@@ -247,12 +248,13 @@ export class DrizzleSyncRepository implements SyncRepository {
               description: sql`excluded.description`,
               counterparty: sql`excluded.counterparty`,
               providerCategory: sql`excluded.provider_category`,
+              merchantCountry: sql`excluded.merchant_country`,
               fingerprint: sql`excluded.fingerprint`,
               updatedAt: new Date(),
             },
             // Skip the write entirely when nothing the provider controls has changed.
-            setWhere: sql`(${transactions.status}, ${transactions.amountMinor}, ${transactions.bookedOn}, ${transactions.descriptionRaw}, ${transactions.occurredAt})
-              IS DISTINCT FROM (excluded.status, excluded.amount_minor, excluded.booked_on, excluded.description_raw, excluded.occurred_at)`,
+            setWhere: sql`(${transactions.status}, ${transactions.amountMinor}, ${transactions.bookedOn}, ${transactions.descriptionRaw}, ${transactions.occurredAt}, ${transactions.merchantCountry})
+              IS DISTINCT FROM (excluded.status, excluded.amount_minor, excluded.booked_on, excluded.description_raw, excluded.occurred_at, excluded.merchant_country)`,
           })
           .returning({ inserted: sql<boolean>`(xmax = 0)` });
         for (const r of result) {

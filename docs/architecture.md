@@ -186,6 +186,15 @@ When transfer pairing changes a row's kind, its automatic category is cleared so
 
 **AI review files:** the Review page exports all `needs_review` rows to a JSON file (`src/domain/categorisation/ai-review-format.ts`). The file includes the allowed category slugs and instructions, so you only need to ask the assistant to "categorise this file". Importing the result applies each answer, creates learned rules for answers with `createRule: true`, and stores any insights. Answers below 0.8 confidence stay flagged. An API-based categoriser can later use the same request and response shapes.
 
+### Trips
+
+**Built (Milestone 3):** `/trips` finds trips automatically: runs of card payments and cash withdrawals abroad no more than 7 days apart, with at least 3 payments on 2 or more days (or a cash withdrawal), named by country and month ("Pakistan, Dec 2026"). Detected trips aren't stored; saving one with your own name or dates makes it yours, and your trips replace any detected trip they overlap. You can also add a trip by hand. A trip's total counts spending (purchases, cash, fees, less refunds) made outside the UK in those dates, so pound bills paid at home are left out and shown separately. Where a payment was made comes from:
+
+1. the shop's country as the provider reports it (`transactions.merchant_country`, ISO alpha-2): Monzo `merchant.address.country`, Starling's feed item `country`, the Amex CSV `Country` column. Only the country is kept; the rest of the address is still dropped. Migration 0004 fills it in for Starling rows already stored, and importing a CSV again fills it in for its rows (the file is otherwise still recognised and skipped).
+2. otherwise the foreign currency paid (PKR means Pakistan, TRY Türkiye; euros of unknown country show as "Euro area").
+
+Each trip shows totals by country (with what you paid in local money), category and account, and the trips list compares every trip. Logic: `src/domain/trips`; storage: `src/data/trips`; pages: `src/features/trips`.
+
 ## 7. Sync and background jobs
 
 **Background sync (built).** There is no separate worker process yet: the app server starts a timer when it boots (`src/instrumentation.ts` → `src/features/background-sync`). Every 15 minutes it asks the domain which connections are due (`src/domain/scheduling`) and syncs them one at a time with the trigger `schedule`.

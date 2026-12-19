@@ -64,6 +64,12 @@ export function ImportForm() {
             {state.summary.status === "imported" && state.summary.duplicates > 0 && (
               <li>{state.summary.duplicates} already stored from an earlier import, skipped</li>
             )}
+            {state.summary.countriesAdded > 0 && (
+              <li>
+                Added the country to {state.summary.countriesAdded} earlier transaction{state.summary.countriesAdded === 1 ? "" : "s"}, for
+                trips
+              </li>
+            )}
             {state.summary.skipped.length > 0 && (
               <li>
                 {state.summary.skipped.length} row{state.summary.skipped.length === 1 ? "" : "s"} could not be read:{" "}

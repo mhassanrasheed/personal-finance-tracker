@@ -51,6 +51,16 @@ describe("importStatement into Postgres (PGlite)", () => {
     expect(await db.select().from(transactions)).toHaveLength(16);
   });
 
+  it("fills in the shop's country on rows imported without one when the same file comes again", async () => {
+    const [acc] = await db.select().from(accounts).where(eq(accounts.displayName, "American Express"));
+    await db.update(transactions).set({ merchantCountry: null }).where(eq(transactions.accountId, acc!.id));
+    const summary = await importStatement(readCsvStatement("amex.csv", fixture("amex.csv")), repo);
+    expect(summary).toMatchObject({ status: "already_imported", countriesAdded: 1 });
+    const countries = (await db.select().from(transactions).where(eq(transactions.accountId, acc!.id))).map((t) => t.merchantCountry);
+    expect(countries.sort()).toEqual(["GB", null, null]);
+    expect(await importStatement(readCsvStatement("amex.csv", fixture("amex.csv")), repo)).toMatchObject({ countriesAdded: 0 });
+  });
+
   it("stores amounts in pence, marks rows for review, and never stores the account column", async () => {
     const rows = await db.select().from(transactions);
     expect(rows.every((r) => Number.isInteger(r.amountMinor) && r.needsReview && r.status === "booked")).toBe(true);

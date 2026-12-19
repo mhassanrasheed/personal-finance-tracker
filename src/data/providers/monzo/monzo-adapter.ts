@@ -43,7 +43,7 @@ interface MonzoTransaction {
   decline_reason?: string;
   category?: string;
   scheme?: string;
-  merchant?: { name?: string } | string | null;
+  merchant?: { name?: string; address?: { country?: string } } | string | null;
   counterparty?: { name?: string } & Record<string, unknown>;
   [key: string]: unknown;
 }
@@ -140,13 +140,20 @@ function trimRaw(t: MonzoTransaction): Record<string, unknown> {
   return {
     ...rest,
     ...(counterparty && { counterparty: { name: counterparty.name } }),
-    ...(merchant && { merchant: typeof merchant === "string" ? merchant : { name: merchant.name } }),
+    // Of the merchant's address only the country is kept (for trips).
+    ...(merchant && {
+      merchant:
+        typeof merchant === "string"
+          ? merchant
+          : { name: merchant.name, ...(merchant.address?.country && { address: { country: merchant.address.country } }) },
+    }),
   };
 }
 
 function toTransaction(accountExternalId: string, t: MonzoTransaction): ProviderTransaction[] {
   if (t.decline_reason) return [];
   const merchantName = typeof t.merchant === "object" && t.merchant?.name?.trim() ? t.merchant.name.trim() : undefined;
+  const merchantCountry = typeof t.merchant === "object" ? t.merchant?.address?.country?.trim() || undefined : undefined;
   const counterparty = t.counterparty?.name?.trim() || undefined;
   const foreign = t.local_currency && t.local_currency !== t.currency && typeof t.local_amount === "number";
   return [
@@ -162,6 +169,7 @@ function toTransaction(accountExternalId: string, t: MonzoTransaction): Provider
       ...(counterparty && { counterparty }),
       ...(merchantName && { merchantName }),
       ...(t.category && { providerCategory: t.category }),
+      ...(merchantCountry && { merchantCountry }),
       ...(t.scheme && { scheme: t.scheme }),
       raw: trimRaw(t),
     },

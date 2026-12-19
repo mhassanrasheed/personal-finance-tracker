@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { and, eq, ne } from "drizzle-orm";
+import { and, eq, inArray, isNull, ne } from "drizzle-orm";
 import { exportsShareProviderIds, type ImportRepository, LiveAccountImportError, normaliseDescription, type StatementAccount, type StatementTransaction } from "@/domain/importing";
 import type { Database } from "../db/client";
 import { accounts, connections, importFiles, rawTransactions, transactions } from "../db/schema";
@@ -60,6 +60,42 @@ export class DrizzleImportRepository implements ImportRepository {
     return acc!.id;
   }
 
+  /** The account a statement belongs to, without creating anything. */
+  private async findAccount(a: StatementAccount): Promise<string | null> {
+    const live = await this.db
+      .select({ id: accounts.id })
+      .from(accounts)
+      .innerJoin(connections, eq(connections.id, accounts.connectionId))
+      .where(and(eq(connections.institutionId, a.institutionId), ne(connections.integration, "file_import"), eq(accounts.type, a.type)));
+    if (live.length === 1) return live[0]!.id;
+    const externalId = a.product ? `file:${a.institutionId}:${a.product}` : `file:${a.institutionId}`;
+    const [acc] = await this.db
+      .select({ id: accounts.id })
+      .from(accounts)
+      .innerJoin(connections, eq(connections.id, accounts.connectionId))
+      .where(and(eq(connections.institutionId, a.institutionId), eq(connections.integration, "file_import"), eq(accounts.externalId, externalId)));
+    return acc?.id ?? null;
+  }
+
+  async fillMissingCountries(account: StatementAccount, rows: { externalId: string; merchantCountry: string }[]): Promise<number> {
+    const accountId = await this.findAccount(account);
+    if (!accountId) return 0;
+    const byCountry = new Map<string, string[]>();
+    for (const r of rows) byCountry.set(r.merchantCountry, [...(byCountry.get(r.merchantCountry) ?? []), r.externalId]);
+    let changed = 0;
+    for (const [country, ids] of byCountry) {
+      for (let i = 0; i < ids.length; i += CHUNK) {
+        const done = await this.db
+          .update(transactions)
+          .set({ merchantCountry: country, updatedAt: new Date() })
+          .where(and(eq(transactions.accountId, accountId), isNull(transactions.merchantCountry), inArray(transactions.externalId, ids.slice(i, i + CHUNK))))
+          .returning({ id: transactions.id });
+        changed += done.length;
+      }
+    }
+    return changed;
+  }
+
   async saveImport(input: {
     account: StatementAccount;
     format: string;
@@ -112,6 +148,7 @@ export class DrizzleImportRepository implements ImportRepository {
               description: t.description,
               counterparty: t.counterparty ?? null,
               providerCategory: t.providerCategory ?? null,
+              merchantCountry: t.merchantCountry ?? null,
               fingerprint: sha256([accountId, t.localDate, t.amountMinor, normaliseDescription(t.description)].join("|")),
             })),
           )

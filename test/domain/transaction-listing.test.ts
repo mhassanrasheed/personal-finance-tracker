@@ -49,3 +49,14 @@ describe("type filter", () => {
     expect(filterToQuery({ page: 1, type: "spending" })).toBe("?type=spending");
   });
 });
+
+describe("category filter and sort", () => {
+  it("keeps a valid category and sort, drops bad ones, and round-trips", () => {
+    const f = parseTransactionFilter({ category: ACC, sort: "amount" });
+    expect(f).toEqual({ categoryId: ACC, sort: "amount", page: 1 });
+    expect(filterToQuery(f)).toBe(`?category=${ACC}&sort=amount`);
+    expect(parseTransactionFilter({ category: "groceries", sort: "random" })).toEqual({ page: 1 });
+    expect(parseTransactionFilter({ sort: "date" })).toEqual({ page: 1 });
+    expect(parseTransactionFilter({ sort: "toString" })).toEqual({ page: 1 });
+  });
+});

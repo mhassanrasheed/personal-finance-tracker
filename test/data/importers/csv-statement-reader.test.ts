@@ -52,6 +52,9 @@ describe("readCsvStatement (synthetic exports)", () => {
     expect(s.format).toBe("amex_csv");
     expect(s.account).toMatchObject({ institutionId: "amex_uk", type: "credit_card", isLiability: true });
     expect(s.transactions.map((t) => t.amountMinor)).toEqual([-5999, 20000, 1999]);
+    // The country is kept (as a code) even though the address columns are dropped.
+    expect(s.transactions.map((t) => t.merchantCountry)).toEqual(["GB", undefined, undefined]);
+    expect(JSON.stringify(s.transactions.map((t) => t.raw))).not.toMatch(/UNITED KINGDOM|Example Road/);
   });
 
   it("gives the same ids when the same file is read twice", () => {

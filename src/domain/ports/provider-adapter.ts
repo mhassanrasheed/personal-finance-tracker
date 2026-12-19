@@ -53,6 +53,8 @@ export interface ProviderTransaction {
   counterparty?: string;
   merchantName?: string;
   providerCategory?: string;
+  /** The shop's country as the provider gives it ("GB", "GBR" or a name). Never the address. */
+  merchantCountry?: string;
   /** Hints for the kind classifier, e.g. "card", "faster_payment", "direct_debit", "atm". */
   scheme?: string;
   /** The untouched provider record, stored in raw_transactions. */

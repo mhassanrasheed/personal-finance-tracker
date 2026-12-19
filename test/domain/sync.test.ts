@@ -44,6 +44,11 @@ describe("normaliseTransactions", () => {
     expect(rows[0]!.dedupKey).not.toBe(rows[1]!.dedupKey);
   });
 
+  it("stores the shop's country as a two-letter code, or null when unknown", () => {
+    const rows = normaliseTransactions([tx({ merchantCountry: "PAK" }), tx({ merchantCountry: "Nowhere" }), tx({})]);
+    expect(rows.map((r) => r.merchantCountry)).toEqual(["PK", null, null]);
+  });
+
   it("uses the booking date as the local date when the provider gives one", () => {
     expect(normaliseTransactions([tx({ bookedOn: "2030-03-03" })])[0]!.localDate).toBe("2030-03-03");
   });

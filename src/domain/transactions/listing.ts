@@ -12,8 +12,16 @@ export interface TransactionFilter {
   direction?: "in" | "out";
   /** A group of kinds, e.g. "spending" or "moving" (transfers and repayments). */
   type?: KindGroup;
+  /** A category; a parent category also matches its children. */
+  categoryId?: string;
+  sort?: TransactionSort;
   page: number;
 }
+
+/** "date" (newest first, the default), "category" (A to Z, then newest), "amount" (biggest first). */
+export const TRANSACTION_SORTS = { date: "Newest first", category: "Category", amount: "Biggest amount" } as const;
+export type TransactionSort = keyof typeof TRANSACTION_SORTS;
+const isSort = (v: unknown): v is TransactionSort => typeof v === "string" && Object.hasOwn(TRANSACTION_SORTS, v);
 
 export interface TransactionListItem {
   id: string;
@@ -46,10 +54,17 @@ export interface AccountOption {
   name: string;
 }
 
+/** A category in the filter, labelled with its parent, e.g. "Transport › Taxi". */
+export interface CategoryFilterOption {
+  id: string;
+  label: string;
+}
+
 /** Port: read model for the transaction list. Implemented in src/data/repositories. */
 export interface TransactionQueryRepository {
   list(filter: TransactionFilter, limit: number, offset: number): Promise<TransactionPage>;
   accounts(): Promise<AccountOption[]>;
+  categories(): Promise<CategoryFilterOption[]>;
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -68,6 +83,8 @@ export function parseTransactionFilter(params: Params): TransactionFilter {
   const month = first(params.month);
   const direction = first(params.direction);
   const type = first(params.type);
+  const categoryId = first(params.category);
+  const sort = first(params.sort);
   const page = Number.parseInt(first(params.page) ?? "1", 10);
   return {
     ...(search && { search }),
@@ -75,6 +92,8 @@ export function parseTransactionFilter(params: Params): TransactionFilter {
     ...(month && MONTH.test(month) && { month }),
     ...((direction === "in" || direction === "out") && { direction }),
     ...(isKindGroup(type) && { type }),
+    ...(categoryId && UUID.test(categoryId) && { categoryId }),
+    ...(isSort(sort) && sort !== "date" && { sort }),
     page: Number.isFinite(page) && page >= 1 && page <= 100_000 ? page : 1,
   };
 }
@@ -88,6 +107,8 @@ export function filterToQuery(filter: TransactionFilter, overrides: Partial<Tran
   if (f.month) p.set("month", f.month);
   if (f.direction) p.set("direction", f.direction);
   if (f.type) p.set("type", f.type);
+  if (f.categoryId) p.set("category", f.categoryId);
+  if (f.sort && f.sort !== "date") p.set("sort", f.sort);
   if (f.page > 1) p.set("page", String(f.page));
   const s = p.toString();
   return s ? `?${s}` : "";

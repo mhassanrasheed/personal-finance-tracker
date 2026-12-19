@@ -16,6 +16,8 @@ export interface StatementTransaction {
   description: string;
   counterparty?: string;
   providerCategory?: string;
+  /** ISO alpha-2 country of the shop, when the file has one. */
+  merchantCountry?: string;
   /** The source row, with personal columns (account numbers, addresses) removed. */
   raw: Record<string, string>;
 }
@@ -49,5 +51,7 @@ export interface ImportSummary {
   account: string;
   inserted: number;
   duplicates: number;
+  /** Rows stored earlier that now have their shop's country. */
+  countriesAdded: number;
   skipped: { line: number; reason: string }[];
 }

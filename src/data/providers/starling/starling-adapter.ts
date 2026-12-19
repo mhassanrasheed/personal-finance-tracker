@@ -44,6 +44,8 @@ interface StarlingFeedItem {
   counterPartyName?: string;
   reference?: string;
   spendingCategory?: string;
+  /** Country where the payment was made, e.g. "GB". */
+  country?: string;
 }
 
 const PENDING = new Set(["PENDING", "RETRYING"]);
@@ -162,6 +164,7 @@ function toTransaction(accountExternalId: string, item: StarlingFeedItem): Provi
       description,
       counterparty: item.counterPartyName?.trim() || undefined,
       providerCategory: item.spendingCategory,
+      ...(item.country && { merchantCountry: item.country }),
       scheme: item.source,
       raw: item,
     },

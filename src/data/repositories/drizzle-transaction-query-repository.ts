@@ -1,6 +1,8 @@
 import { and, asc, count, desc, eq, gt, gte, ilike, inArray, isNull, lt, lte, ne, or, type SQL, sql, sum } from "drizzle-orm";
+import { alias } from "drizzle-orm/pg-core";
 import {
   type AccountOption,
+  type CategoryFilterOption,
   KIND_GROUPS,
   monthRange,
   type TransactionFilter,
@@ -35,6 +37,10 @@ export class DrizzleTransactionQueryRepository implements TransactionQueryReposi
     if (f.direction === "in") conditions.push(gt(transactions.amountMinor, 0));
     if (f.direction === "out") conditions.push(lt(transactions.amountMinor, 0));
     if (f.type) conditions.push(inArray(transactions.kind, [...KIND_GROUPS[f.type].kinds]));
+    if (f.categoryId) {
+      const children = this.db.select({ id: categories.id }).from(categories).where(eq(categories.parentId, f.categoryId));
+      conditions.push(or(eq(transactions.categoryId, f.categoryId), inArray(transactions.categoryId, children)));
+    }
     return and(...conditions);
   }
 
@@ -70,7 +76,13 @@ export class DrizzleTransactionQueryRepository implements TransactionQueryReposi
         .innerJoin(accounts, eq(accounts.id, transactions.accountId))
         .leftJoin(categories, eq(categories.id, transactions.categoryId))
         .where(where)
-        .orderBy(desc(transactions.localDate), desc(transactions.occurredAt), asc(transactions.id))
+        .orderBy(
+          ...(filter.sort === "category" ? [sql`${categories.name} asc nulls last`] : []),
+          ...(filter.sort === "amount" ? [sql`abs(${transactions.amountMinor}) desc`] : []),
+          desc(transactions.localDate),
+          desc(transactions.occurredAt),
+          asc(transactions.id),
+        )
         .limit(limit)
         .offset(offset),
       this.db
@@ -96,5 +108,17 @@ export class DrizzleTransactionQueryRepository implements TransactionQueryReposi
       .from(accounts)
       .where(eq(accounts.isHidden, false))
       .orderBy(asc(accounts.displayName));
+  }
+
+  async categories(): Promise<CategoryFilterOption[]> {
+    const parent = alias(categories, "parent");
+    const rows = await this.db
+      .select({ id: categories.id, name: categories.name, parentName: parent.name })
+      .from(categories)
+      .leftJoin(parent, eq(parent.id, categories.parentId))
+      .where(isNull(categories.archivedAt));
+    return rows
+      .map((r) => ({ id: r.id, label: r.parentName ? `${r.parentName} › ${r.name}` : r.name }))
+      .sort((a, b) => a.label.localeCompare(b.label));
   }
 }

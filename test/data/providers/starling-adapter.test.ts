@@ -67,7 +67,7 @@ describe("StarlingAdapter", () => {
         feedItems: [
           item({}),
           item({ feedItemUid: "feed-2", direction: "IN", amount: { currency: "GBP", minorUnits: 100000 }, counterPartyName: "Example Employer" }),
-          item({ feedItemUid: "feed-3", status: "PENDING", sourceAmount: { currency: "EUR", minorUnits: 520 } }),
+          item({ feedItemUid: "feed-3", status: "PENDING", sourceAmount: { currency: "EUR", minorUnits: 520 }, country: "FR" }),
           item({ feedItemUid: "feed-4", status: "DECLINED" }),
           item({ feedItemUid: "feed-5", counterPartyName: " ", reference: "Example ref" }),
         ],
@@ -82,7 +82,8 @@ describe("StarlingAdapter", () => {
       ["feed-3", "pending", -450],
       ["feed-5", "booked", -450],
     ]);
-    expect(txs[2]).toMatchObject({ originalAmountMinor: -520, originalCurrency: "EUR" });
+    expect(txs[2]).toMatchObject({ originalAmountMinor: -520, originalCurrency: "EUR", merchantCountry: "FR" });
+    expect(txs[0]!.merchantCountry).toBeUndefined();
     expect(txs[0]).toMatchObject({ description: "Example Bakery", scheme: "MASTER_CARD", providerCategory: "EATING_OUT" });
     expect(txs[3]!.description).toBe("Example ref");
   });
