@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { DrizzleImportRepository, getDb, readCsvStatement, UnsupportedStatementError } from "@/data";
 import { AccountChoiceError, applyAccountChoice, type ImportSummary, importStatement, LiveAccountImportError } from "@/domain/importing";
 import { requireSession } from "@/features/auth";
+import { postProcess } from "@/features/post-processing";
 
 const MAX_UPLOAD_BYTES = 5 * 1024 * 1024;
 
@@ -23,6 +24,7 @@ export async function importCsv(_prev: ImportState, form: FormData): Promise<Imp
       typeof choice === "string" && choice !== "" ? choice : undefined,
     );
     const summary = await importStatement(statement, new DrizzleImportRepository(getDb()));
+    await postProcess();
     revalidatePath("/transactions");
     return { ok: true, summary, fileName: statement.fileName };
   } catch (e) {

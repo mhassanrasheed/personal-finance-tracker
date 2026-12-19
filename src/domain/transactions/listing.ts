@@ -1,4 +1,5 @@
 import type { TxKind } from "../model/values";
+import { isKindGroup, type KindGroup } from "./kinds";
 
 export const PAGE_SIZE = 50;
 
@@ -9,6 +10,8 @@ export interface TransactionFilter {
   /** "YYYY-MM" */
   month?: string;
   direction?: "in" | "out";
+  /** A group of kinds, e.g. "spending" or "moving" (transfers and repayments). */
+  type?: KindGroup;
   page: number;
 }
 
@@ -62,12 +65,14 @@ export function parseTransactionFilter(params: Params): TransactionFilter {
   const accountId = first(params.account);
   const month = first(params.month);
   const direction = first(params.direction);
+  const type = first(params.type);
   const page = Number.parseInt(first(params.page) ?? "1", 10);
   return {
     ...(search && { search }),
     ...(accountId && UUID.test(accountId) && { accountId }),
     ...(month && MONTH.test(month) && { month }),
     ...((direction === "in" || direction === "out") && { direction }),
+    ...(isKindGroup(type) && { type }),
     page: Number.isFinite(page) && page >= 1 && page <= 100_000 ? page : 1,
   };
 }
@@ -80,6 +85,7 @@ export function filterToQuery(filter: TransactionFilter, overrides: Partial<Tran
   if (f.accountId) p.set("account", f.accountId);
   if (f.month) p.set("month", f.month);
   if (f.direction) p.set("direction", f.direction);
+  if (f.type) p.set("type", f.type);
   if (f.page > 1) p.set("page", String(f.page));
   const s = p.toString();
   return s ? `?${s}` : "";

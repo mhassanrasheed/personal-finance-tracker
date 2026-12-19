@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { checkAccess, ConnectionRejectedError, connectWithCredentials, disconnect } from "@/domain/connections";
 import { syncConnection } from "@/domain/sync";
 import { requireSession } from "@/features/auth";
+import { postProcess } from "@/features/post-processing";
 import { accountsDeps, adapterFor } from "./deps";
 
 export type ConnectState = { ok: true; message: string } | { ok: false; error: string } | null;
@@ -34,6 +35,7 @@ export async function connectStarling(_prev: ConnectState, form: FormData): Prom
   try {
     const id = await connectWithCredentials({ ...deps, adapter }, STARLING.institutionId, { accessToken: token });
     const result = await syncConnection({ repo: deps.syncRepo, credentials: deps.credentials, adapter }, id, "initial");
+    await postProcess();
     refresh();
     return { ok: true, message: `Starling connected. ${describe(result)}` };
   } catch (e) {
@@ -55,6 +57,7 @@ export async function syncNow(_prev: ConnectState, form: FormData): Promise<Conn
   const deps = accountsDeps();
   try {
     const result = await syncConnection({ repo: deps.syncRepo, credentials: deps.credentials, adapter }, id, "manual");
+    await postProcess();
     refresh();
     return result.status === "failed" || result.status === "needs_reauth"
       ? { ok: false, error: describe(result) }
@@ -92,6 +95,7 @@ export async function finishMonzo(_prev: ConnectState, form: FormData): Promise<
       return { ok: false, error: "Monzo hasn't seen your approval yet. Approve access in the Monzo app, then press Finish again." };
     }
     const result = await syncConnection({ repo: deps.syncRepo, credentials: deps.credentials, adapter }, id, "initial");
+    await postProcess();
     refresh();
     return result.status === "failed" || result.status === "needs_reauth"
       ? { ok: false, error: describe(result) }

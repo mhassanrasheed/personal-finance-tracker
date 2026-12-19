@@ -122,7 +122,19 @@ Live connections go through one sync engine: `syncConnection` in `src/domain/syn
 7. **Reversals**: a pending row inside the fetch window that the provider no longer returns, with no settled match, becomes `reversed` (a released authorisation) and is hidden.
 8. **Outcome**: each run writes a `sync_runs` row with counts. Expired consent marks the connection `needs_reauth`; other errors keep only the error type, never the provider's message, because it can echo request details.
 9. **Cross-source duplicates** (planned): when a CSV import overlaps live sync for the same account, the `fingerprint` will be used to skip the import row.
-10. **Post-process** (later milestone, in this order): classify kind, then match transfers, then categorise, then detect recurring.
+10. **Post-process** after every sync and import (`src/features/post-processing`): classify kind (built), then match transfers, categorise and detect recurring (coming in Milestone 3).
+
+### Kind classification (Milestone 3)
+
+Code: `src/domain/classification` (rules) and `src/data/classification` (reads each provider's type codes from the stored raw payload: Monzo `scheme`, Starling `source`, Barclays `Subcategory`, Monzo/Starling CSV `Type`; Amex has none). Each new row gets a kind and payment method with `kind_source = rule`; a kind set by hand (`user`) is never changed. In order, first match wins:
+
+1. Pots and spaces → `savings_transfer`. Monzo Flex movements → `flex_repayment` (out of the current account, into the Flex account).
+2. Credit card and Flex accounts: money out → `card_purchase`; money in → `card_repayment` when it reads "payment received"/"thank you", otherwise `refund`.
+3. Current account, money out: LemFi → `remittance`; American Express/Amex → `card_repayment`; cash → `cash_withdrawal`; card → `card_purchase`; to Monzo/Starling/Barclays or a provider "transfers" category → `internal_transfer`; then direct debit, standing order, or other payments (`bank_transfer_out`).
+4. Current account, money in: card → `refund`; own banks or "transfers" → `internal_transfer`; "salary", provider "income" or a bank credit → `income`.
+5. Anything else stays `other` ("Unsorted").
+
+`npm run classify -- --redo` re-runs the rules after they change. Pair matching (next batch) confirms the other leg of transfers.
 
 ### CSV imports (Milestone 1)
 

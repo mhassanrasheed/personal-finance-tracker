@@ -41,3 +41,11 @@ describe("monthRange", () => {
     expect(monthRange("2030-12")).toEqual({ from: "2030-12-01", to: "2030-12-31" });
   });
 });
+
+describe("type filter", () => {
+  it("accepts known kind groups only and round-trips through the query string", () => {
+    expect(parseTransactionFilter({ type: "moving" }).type).toBe("moving");
+    expect(parseTransactionFilter({ type: "constructor" }).type).toBeUndefined();
+    expect(filterToQuery({ page: 1, type: "spending" })).toBe("?type=spending");
+  });
+});

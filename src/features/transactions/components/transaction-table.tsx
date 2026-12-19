@@ -1,5 +1,5 @@
 import { Money } from "@/components/ui";
-import type { TransactionListItem } from "@/domain/transactions";
+import { KIND_LABELS, type TransactionListItem } from "@/domain/transactions";
 
 const dateFormat = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
 const formatDate = (d: string) => dateFormat.format(new Date(`${d}T00:00:00Z`));
@@ -23,9 +23,10 @@ export function TransactionTable({ items }: { items: TransactionListItem[] }) {
               <td className="px-4 py-3 whitespace-nowrap text-zinc-500">{formatDate(t.localDate)}</td>
               <td className="px-4 py-3">
                 <div className="font-medium text-zinc-900 dark:text-zinc-100">{t.description}</div>
-                {t.counterparty && t.counterparty !== t.description && (
-                  <div className="text-xs text-zinc-500">{t.counterparty}</div>
-                )}
+                <div className="text-xs text-zinc-500">
+                  {KIND_LABELS[t.kind]}
+                  {t.counterparty && t.counterparty !== t.description ? ` · ${t.counterparty}` : ""}
+                </div>
               </td>
               <td className="hidden px-4 py-3 md:table-cell">
                 {t.categoryName ? (

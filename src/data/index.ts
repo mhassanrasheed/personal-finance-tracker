@@ -38,3 +38,4 @@ export {
   StarlingAdapter,
 } from "./providers";
 export { DrizzleScheduleRepository } from "./scheduling";
+export { channelOf, DrizzleClassificationRepository } from "./classification";

@@ -1,5 +1,5 @@
 import { Search } from "lucide-react";
-import type { AccountOption, TransactionFilter } from "@/domain/transactions";
+import { type AccountOption, KIND_GROUPS, type TransactionFilter } from "@/domain/transactions";
 
 const field =
   "rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm dark:border-zinc-700 dark:bg-zinc-900 dark:[color-scheme:dark]";
@@ -36,6 +36,17 @@ export function TransactionFilters({ filter, accounts }: { filter: TransactionFi
           <option value="">In and out</option>
           <option value="out">Money out</option>
           <option value="in">Money in</option>
+        </select>
+      </label>
+      <label className="flex flex-col gap-1 text-xs text-zinc-500">
+        Type
+        <select name="type" defaultValue={filter.type ?? ""} className={field}>
+          <option value="">All types</option>
+          {Object.entries(KIND_GROUPS).map(([key, g]) => (
+            <option key={key} value={key}>
+              {g.label}
+            </option>
+          ))}
         </select>
       </label>
       <button type="submit" className="rounded-lg bg-brand-500 px-4 py-2 text-sm font-medium text-white hover:bg-brand-600">

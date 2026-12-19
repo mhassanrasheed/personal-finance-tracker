@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
-import { createDatabase, DrizzleImportRepository, readCsvStatement, UnsupportedStatementError } from "../src/data";
+import { createDatabase, DrizzleClassificationRepository, DrizzleImportRepository, readCsvStatement, UnsupportedStatementError } from "../src/data";
+import { classifyTransactions } from "../src/domain/classification";
 import { importStatement } from "../src/domain/importing";
 import { loadEnv } from "./load-env";
 
@@ -29,6 +30,7 @@ try {
       if (!(e instanceof UnsupportedStatementError)) console.error(e);
     }
   }
+  await classifyTransactions(new DrizzleClassificationRepository(db));
 } finally {
   await close();
 }

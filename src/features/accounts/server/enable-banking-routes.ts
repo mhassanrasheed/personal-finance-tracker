@@ -11,6 +11,7 @@ import {
 import { storeConnection } from "@/domain/connections";
 import { syncConnection } from "@/domain/sync";
 import { consumeOAuthState, createOAuthState, oauthStateTag, requireSession } from "@/features/auth";
+import { postProcess } from "@/features/post-processing";
 import { accountsDeps, adapterFor } from "./deps";
 
 const PROVIDER = "enable-banking";
@@ -60,6 +61,7 @@ export async function finishEnableBankingCallback(request: NextRequest) {
     const id = await storeConnection({ repo: deps.repo, credentials: deps.credentials }, bank, "enable_banking", creds);
     // First sync straight away; days already covered by your CSV imports are skipped (see imported_through).
     const result = await syncConnection({ repo: deps.syncRepo, credentials: deps.credentials, adapter }, id, "initial");
+    await postProcess();
     return back(request, result.status === "succeeded" || result.status === "partial" ? "connected" : "sync-failed", bank);
   } catch (e) {
     console.error("Enable Banking callback failed:", e instanceof Error ? e.name : "unknown error");

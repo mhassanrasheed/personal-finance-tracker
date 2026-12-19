@@ -1,6 +1,7 @@
-import { and, asc, count, desc, eq, gt, gte, ilike, isNull, lt, lte, ne, or, type SQL, sql, sum } from "drizzle-orm";
+import { and, asc, count, desc, eq, gt, gte, ilike, inArray, isNull, lt, lte, ne, or, type SQL, sql, sum } from "drizzle-orm";
 import {
   type AccountOption,
+  KIND_GROUPS,
   monthRange,
   type TransactionFilter,
   type TransactionPage,
@@ -33,6 +34,7 @@ export class DrizzleTransactionQueryRepository implements TransactionQueryReposi
     }
     if (f.direction === "in") conditions.push(gt(transactions.amountMinor, 0));
     if (f.direction === "out") conditions.push(lt(transactions.amountMinor, 0));
+    if (f.type) conditions.push(inArray(transactions.kind, [...KIND_GROUPS[f.type].kinds]));
     return and(...conditions);
   }
 
