@@ -1,14 +1,7 @@
+import { ChevronDown } from "lucide-react";
 import type { ComponentProps } from "react";
-
-type ControlSize = "md" | "sm";
-
-const SIZES: Record<ControlSize, string> = {
-  md: "h-10 px-3 text-sm md:h-9",
-  sm: "h-8 px-2 text-xs",
-};
-
-const control = (size: ControlSize, className: string) =>
-  `max-w-full rounded-lg border border-line-strong bg-surface text-ink ${SIZES[size]} ${className}`;
+import { type ControlSize, controlClass, WithIcon } from "./control";
+import { DateInput } from "./date-input";
 
 /** A label above one control. */
 export function Field({ label, className = "", children }: { label: string; className?: string; children: React.ReactNode }) {
@@ -20,13 +13,19 @@ export function Field({ label, className = "", children }: { label: string; clas
   );
 }
 
-/** Text, date and month inputs. */
+/** Text inputs, and date and month inputs with a calendar icon. `className` sets the width or font. */
 export function Input({ controlSize = "md", className = "", ...props }: ComponentProps<"input"> & { controlSize?: ControlSize }) {
-  return <input className={control(controlSize, className)} {...props} />;
+  if (props.type === "date" || props.type === "month") return <DateInput controlSize={controlSize} className={className} {...props} />;
+  return <input className={`${controlClass(controlSize)} ${className}`} {...props} />;
 }
 
-export function Select({ controlSize = "md", className = "", ...props }: ComponentProps<"select"> & { controlSize?: ControlSize }) {
-  return <select className={control(controlSize, className)} {...props} />;
+/** The browser's own select and list, with our arrow. `className` sets the width. */
+export function Select({ controlSize = "md", className, ...props }: ComponentProps<"select"> & { controlSize?: ControlSize }) {
+  return (
+    <WithIcon icon={ChevronDown} size={controlSize} className={className}>
+      <select className={`w-full min-w-0 cursor-pointer appearance-none truncate ${controlClass(controlSize, true)}`} {...props} />
+    </WithIcon>
+  );
 }
 
 export function FileInput({ className = "", ...props }: Omit<ComponentProps<"input">, "type">) {
