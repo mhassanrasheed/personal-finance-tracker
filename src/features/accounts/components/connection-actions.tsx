@@ -2,6 +2,7 @@
 
 import { RefreshCw, Unplug } from "lucide-react";
 import { useActionState } from "react";
+import { Button } from "@/components/ui";
 import { type ConnectState, disconnectConnection, syncNow } from "../server/actions";
 import { Feedback } from "./starling-connect-form";
 
@@ -25,26 +26,19 @@ export function ConnectionActions({
           <form action={action}>
             <input type="hidden" name="connectionId" value={connectionId} />
             <input type="hidden" name="integration" value={integration} />
-            <button
-              type="submit"
-              disabled={pending}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-300 px-3 py-1.5 text-sm hover:bg-zinc-50 disabled:opacity-60 dark:border-zinc-700 dark:hover:bg-zinc-800"
-            >
-              <RefreshCw className={`size-3.5 ${pending ? "animate-spin" : ""}`} />
+            <Button type="submit" disabled={pending} variant="secondary">
+              <RefreshCw className={`size-4 ${pending ? "animate-spin" : ""}`} />
               {pending ? "Syncing..." : "Sync now"}
-            </button>
+            </Button>
           </form>
         )}
         {canDisconnect && (
           <form action={disconnectConnection}>
             <input type="hidden" name="connectionId" value={connectionId} />
-            <button
-              type="submit"
-              className="inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm text-zinc-500 hover:bg-zinc-50 hover:text-red-600 dark:hover:bg-zinc-800"
-            >
-              <Unplug className="size-3.5" />
+            <Button type="submit" variant="quiet">
+              <Unplug className="size-4" />
               Disconnect
-            </button>
+            </Button>
           </form>
         )}
       </div>

@@ -1,4 +1,4 @@
-import { PageHeader } from "@/components/ui";
+import { Card, PageHeader } from "@/components/ui";
 import { requireSession } from "@/features/auth";
 import { ImportForm } from "./import-form";
 
@@ -14,20 +14,20 @@ export async function ImportPage() {
   return (
     <>
       <PageHeader title="Import" description="Load CSV exports from your banks. Re-importing a file or an overlapping period never adds duplicates." />
-      <section className="mb-8 rounded-2xl border border-zinc-200 bg-white p-6 dark:border-zinc-800 dark:bg-zinc-900">
+      <Card className="mb-8">
         <ImportForm />
-      </section>
+      </Card>
       <section>
-        <h2 className="mb-3 text-sm font-medium text-zinc-700 dark:text-zinc-300">Supported exports</h2>
+        <h2 className="mb-3 text-sm font-medium text-ink">Supported exports</h2>
         <ul className="grid gap-3 sm:grid-cols-2">
           {BANKS.map((b) => (
-            <li key={b.name} className="rounded-xl border border-zinc-200 p-4 text-sm dark:border-zinc-800">
+            <li key={b.name} className="rounded-xl border border-line bg-surface p-4 text-sm">
               <p className="font-medium">{b.name}</p>
-              <p className="mt-1 text-zinc-500">{b.note}</p>
+              <p className="mt-1 text-muted">{b.note}</p>
             </li>
           ))}
         </ul>
-        <p className="mt-4 text-xs text-zinc-500">
+        <p className="mt-4 text-xs text-muted">
           Download a CSV of your transactions from each bank&apos;s app or website. The bank is detected from the file&apos;s
           columns. The file is read on this computer and is not kept after import; account numbers and addresses in it are
           discarded.

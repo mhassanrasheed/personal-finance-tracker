@@ -16,6 +16,6 @@ export function formatMoney(minor: number, currency = "GBP"): string {
 
 /** Amount with colour: money in is green, money out is neutral. */
 export function Money({ minor, currency = "GBP", className = "" }: { minor: number; currency?: string; className?: string }) {
-  const tone = minor > 0 ? "text-emerald-600 dark:text-emerald-400" : "text-zinc-900 dark:text-zinc-100";
+  const tone = minor > 0 ? "text-positive" : "text-ink";
   return <span className={`tabular-nums ${tone} ${className}`}>{(minor > 0 ? "+" : "") + formatMoney(minor, currency)}</span>;
 }

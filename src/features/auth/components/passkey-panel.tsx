@@ -3,6 +3,7 @@
 import { browserSupportsWebAuthn, startAuthentication, startRegistration } from "@simplewebauthn/browser";
 import { KeyRound } from "lucide-react";
 import { useEffect, useState, useTransition } from "react";
+import { Button, Field, Input, Notice } from "@/components/ui";
 import { canonicalOriginRedirect } from "@/domain/auth";
 import { beginLogin, beginRegistration, finishLogin, finishRegistration } from "../server/actions";
 
@@ -56,29 +57,22 @@ export function PasskeyPanel({ mode, next, appOrigin }: { mode: "register" | "lo
   return (
     <div className="space-y-4">
       {mode === "register" && (
-        <label className="block text-sm">
-          <span className="text-zinc-600 dark:text-zinc-400">Name this passkey</span>
-          <input
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            maxLength={60}
-            className="mt-1 w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm dark:border-zinc-700 dark:bg-zinc-900"
-          />
-        </label>
+        <Field label="Name this passkey">
+          <Input value={name} onChange={(e) => setName(e.target.value)} maxLength={60} />
+        </Field>
       )}
-      <button
-        type="button"
+      <Button
         onClick={run}
         disabled={pending}
-        className="flex w-full items-center justify-center gap-2 rounded-lg bg-brand-500 px-4 py-2.5 text-sm font-medium text-white hover:bg-brand-600 disabled:opacity-60"
+        className="w-full"
       >
         <KeyRound className="size-4" />
         {pending ? "Waiting for your passkey..." : mode === "register" ? "Create passkey" : "Sign in with passkey"}
-      </button>
+      </Button>
       {error && (
-        <p role="alert" className="text-sm text-red-600 dark:text-red-400">
+        <Notice tone="error" plain>
           {error}
-        </p>
+        </Notice>
       )}
     </div>
   );

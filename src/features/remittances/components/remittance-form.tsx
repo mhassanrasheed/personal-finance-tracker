@@ -1,67 +1,58 @@
 "use client";
 
-import { TriangleAlert } from "lucide-react";
 import { useActionState } from "react";
+import { Button, Field, Input, Notice, Select } from "@/components/ui";
 import { REMITTANCE_PURPOSES } from "@/domain/model/values";
 import { PURPOSE_LABELS } from "@/domain/remittances";
 import { addRemittance, type RemittanceFormState } from "../server/actions";
 
-const field = "rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm dark:border-zinc-700 dark:bg-zinc-900";
 
 /** Records one transfer. From a waiting bank payment, the date and amount are filled in. */
 export function RemittanceForm({ funding }: { funding?: { transactionId: string; localDate: string; paid: string } }) {
   const [state, action, pending] = useActionState<RemittanceFormState, FormData>(addRemittance, null);
-  if (state?.ok && funding) return <p role="status" className="text-sm text-emerald-700 dark:text-emerald-400">{state.message}</p>;
+  if (state?.ok && funding) return <Notice tone="success" plain>{state.message}</Notice>;
 
   return (
     <form action={action} className="space-y-3">
       {funding && <input type="hidden" name="fundingTransactionId" value={funding.transactionId} />}
       <div className="flex flex-wrap items-end gap-3">
-        <label className="flex flex-col gap-1 text-sm">
-          <span className="text-zinc-600 dark:text-zinc-400">Sent on</span>
-          <input type="date" name="sentOn" required defaultValue={funding?.localDate} className={field} />
-        </label>
-        <label className="flex flex-col gap-1 text-sm">
-          <span className="text-zinc-600 dark:text-zinc-400">You paid (£)</span>
-          <input name="paid" required inputMode="decimal" defaultValue={funding?.paid} placeholder="500.00" className={`${field} w-28`} />
-        </label>
-        <label className="flex flex-col gap-1 text-sm">
-          <span className="text-zinc-600 dark:text-zinc-400">Fee (£)</span>
-          <input name="fee" inputMode="decimal" placeholder="0.00" className={`${field} w-24`} />
-        </label>
-        <label className="flex flex-col gap-1 text-sm">
-          <span className="text-zinc-600 dark:text-zinc-400">Received (Rs)</span>
-          <input name="received" inputMode="decimal" placeholder="Optional" className={`${field} w-32`} />
-        </label>
-        <label className="flex flex-col gap-1 text-sm">
-          <span className="text-zinc-600 dark:text-zinc-400">To</span>
-          <input name="recipient" maxLength={80} placeholder="Optional" className={`${field} w-40`} />
-        </label>
-        <label className="flex flex-col gap-1 text-sm">
-          <span className="text-zinc-600 dark:text-zinc-400">For</span>
-          <select name="purpose" defaultValue="home" className={field}>
+        <Field label="Sent on">
+          <Input type="date" name="sentOn" required defaultValue={funding?.localDate} />
+        </Field>
+        <Field label="You paid (£)">
+          <Input name="paid" required inputMode="decimal" defaultValue={funding?.paid} placeholder="500.00" className="w-28" />
+        </Field>
+        <Field label="Fee (£)">
+          <Input name="fee" inputMode="decimal" placeholder="0.00" className="w-24" />
+        </Field>
+        <Field label="Received (Rs)">
+          <Input name="received" inputMode="decimal" placeholder="Optional" className="w-32" />
+        </Field>
+        <Field label="To">
+          <Input name="recipient" maxLength={80} placeholder="Optional" className="w-40" />
+        </Field>
+        <Field label="For">
+          <Select name="purpose" defaultValue="home">
             {REMITTANCE_PURPOSES.map((p) => (
               <option key={p} value={p}>
                 {PURPOSE_LABELS[p]}
               </option>
             ))}
-          </select>
-        </label>
-        <label className="flex flex-col gap-1 text-sm">
-          <span className="text-zinc-600 dark:text-zinc-400">LemFi reference</span>
-          <input name="reference" maxLength={60} placeholder="Optional" className={`${field} w-36`} />
-        </label>
-        <button type="submit" disabled={pending} className="rounded-lg bg-brand-500 px-4 py-2 text-sm font-medium text-white hover:bg-brand-600 disabled:opacity-60">
+          </Select>
+        </Field>
+        <Field label="LemFi reference">
+          <Input name="reference" maxLength={60} placeholder="Optional" className="w-36" />
+        </Field>
+        <Button type="submit" disabled={pending}>
           {pending ? "Saving..." : "Save"}
-        </button>
+        </Button>
       </div>
       {state && !state.ok && (
-        <p role="alert" className="flex items-start gap-2 text-sm text-red-700 dark:text-red-400">
-          <TriangleAlert className="mt-0.5 size-4 shrink-0" />
+        <Notice tone="error" plain>
           {state.error}
-        </p>
+        </Notice>
       )}
-      {state?.ok && <p role="status" className="text-sm text-emerald-700 dark:text-emerald-400">{state.message}</p>}
+      {state?.ok && <Notice tone="success" plain>{state.message}</Notice>}
     </form>
   );
 }

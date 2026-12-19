@@ -2,6 +2,7 @@
 
 import { CheckCircle2, Smartphone } from "lucide-react";
 import { useActionState } from "react";
+import { Button } from "@/components/ui";
 import { type ConnectState, finishMonzo } from "../server/actions";
 import { Feedback } from "./starling-connect-form";
 
@@ -10,7 +11,7 @@ export function MonzoFinishForm({ connectionId }: { connectionId: string }) {
   const [state, action, pending] = useActionState<ConnectState, FormData>(finishMonzo, null);
 
   return (
-    <div className="mt-4 space-y-3 rounded-xl bg-amber-50 p-4 text-sm text-amber-900 dark:bg-amber-500/10 dark:text-amber-200">
+    <div className="mt-4 space-y-3 rounded-lg bg-warning-soft p-4 text-sm text-warning">
       <p className="flex items-start gap-2">
         <Smartphone className="mt-0.5 size-4 shrink-0" />
         Open the Monzo app and approve access for this app. Then press Finish within 5 minutes: that is the only time Monzo
@@ -18,14 +19,10 @@ export function MonzoFinishForm({ connectionId }: { connectionId: string }) {
       </p>
       <form action={action}>
         <input type="hidden" name="connectionId" value={connectionId} />
-        <button
-          type="submit"
-          disabled={pending}
-          className="inline-flex items-center gap-2 rounded-lg bg-brand-500 px-4 py-2 text-sm font-medium text-white hover:bg-brand-600 disabled:opacity-60"
-        >
+        <Button type="submit" disabled={pending}>
           <CheckCircle2 className="size-4" />
           {pending ? "Syncing your history..." : "Finish connecting"}
-        </button>
+        </Button>
       </form>
       <Feedback state={state} />
     </div>

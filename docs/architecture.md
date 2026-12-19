@@ -62,7 +62,7 @@ personal-finance-tracker/
 │   │   └── <feature>/             components/, server/ (actions, queries), index.ts (public API)
 │   ├── components/
 │   │   ├── layout/                app shell, sidebar navigation, theme
-│   │   └── ui/                    shared pieces (PageHeader, ComingSoon, ...)
+│   │   └── ui/                    shared pieces (Button, Field, Card, Notice, PageHeader, ...)
 │   └── app/                       thin Next.js routes
 └── test/
     ├── domain/                    pure unit tests with fake repositories (no database)
@@ -77,6 +77,7 @@ personal-finance-tracker/
 - **Routes are thin.** A file in `src/app` only sets metadata and renders a page from `@/features/<name>`.
 - **Each feature has a public API.** Other code imports from `src/features/<name>/index.ts`, never a feature's internal files.
 - **Adding a screen** means a new folder in `features/`, a one-line route in `app/`, and one entry in `components/layout/nav-items.ts`.
+- **Colours are roles.** `src/app/globals.css` defines them once for light and dark (`bg-surface`, `text-muted`, `text-accent`, ...). Screens use those and the pieces in `components/ui`, not raw palette colours.
 - **Tests follow the layers.** Domain logic is tested exhaustively with fakes; repositories are tested against a real Postgres engine; adapters against recorded provider responses.
 - `test/architecture/modules.test.ts` checks all of the above on every test run.
 

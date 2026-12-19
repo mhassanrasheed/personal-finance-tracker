@@ -1,7 +1,7 @@
 import { ArrowLeft } from "lucide-react";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
-import { formatMoney, Money, PageHeader } from "@/components/ui";
+import { Button, Card, EmptyState, Field, formatMoney, Money, PageHeader, Select } from "@/components/ui";
 import { type Breakdown, type CountryBreakdown, parseTripView, TRIP_SORTS, viewTripRows } from "@/domain/trips";
 import { KIND_LABELS } from "@/domain/transactions";
 import { ChangeCategory } from "@/features/review";
@@ -12,7 +12,6 @@ import { TripForm } from "./trip-form";
 
 const ROWS_SHOWN = 100;
 
-const field = "rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm dark:border-zinc-700 dark:bg-zinc-900";
 
 function Table({
   title,
@@ -29,7 +28,7 @@ function Table({
   linkTo?: (key: string) => string;
 }) {
   return (
-    <section className="rounded-2xl border border-zinc-200 p-4 dark:border-zinc-800">
+    <Card>
       <h2 className="mb-3 text-sm font-medium">{title}</h2>
       <ul className="space-y-2 text-sm">
         {items.map((b) => (
@@ -44,11 +43,11 @@ function Table({
               )}
               <span className="tabular-nums">{formatMoney(b.spentMinor)}</span>
             </div>
-            <div className="mt-1 h-1.5 rounded-full bg-zinc-100 dark:bg-zinc-800">
-              <div className="h-1.5 rounded-full bg-brand-500" style={{ width: `${total > 0 ? Math.max(0, Math.min(100, (b.spentMinor / total) * 100)) : 0}%` }} />
+            <div className="mt-1 h-1.5 rounded-full bg-raised">
+              <div className="h-1.5 rounded-full bg-accent" style={{ width: `${total > 0 ? Math.max(0, Math.min(100, (b.spentMinor / total) * 100)) : 0}%` }} />
             </div>
             {local && "localMinor" in b && Object.keys(b.localMinor).length > 0 && (
-              <p className="mt-1 text-xs text-zinc-500">
+              <p className="mt-1 text-xs text-muted">
                 Paid locally:{" "}
                 {Object.entries(b.localMinor)
                   .map(([cur, minor]) => formatMoney(minor, cur))
@@ -58,7 +57,7 @@ function Table({
           </li>
         ))}
       </ul>
-    </section>
+    </Card>
   );
 }
 
@@ -85,33 +84,33 @@ export async function TripDetailPage({ id, searchParams }: { id: string; searchP
 
   return (
     <>
-      <Link href="/trips" className="mb-4 inline-flex items-center gap-1 text-sm text-zinc-500 hover:underline">
+      <Link href="/trips" className="mb-4 inline-flex items-center gap-1 text-sm text-muted hover:underline">
         <ArrowLeft className="size-4" /> All trips
       </Link>
       <PageHeader title={trip.name} description={`${formatRange(trip.startDate, trip.endDate)} · ${s.days} day${s.days === 1 ? "" : "s"}`} />
 
       <div className="mb-6 grid gap-3 sm:grid-cols-3">
-        <div className="rounded-2xl border border-zinc-200 p-4 dark:border-zinc-800">
-          <p className="text-xs text-zinc-500">Spent abroad</p>
-          <p className="text-2xl font-semibold tabular-nums">{formatMoney(s.spentMinor)}</p>
+        <div className="rounded-xl border border-line bg-surface p-4">
+          <p className="text-xs text-muted">Spent abroad</p>
+          <p className="text-2xl font-medium tabular-nums">{formatMoney(s.spentMinor)}</p>
         </div>
-        <div className="rounded-2xl border border-zinc-200 p-4 dark:border-zinc-800">
-          <p className="text-xs text-zinc-500">Per day</p>
-          <p className="text-2xl font-semibold tabular-nums">{formatMoney(s.perDayMinor)}</p>
+        <div className="rounded-xl border border-line bg-surface p-4">
+          <p className="text-xs text-muted">Per day</p>
+          <p className="text-2xl font-medium tabular-nums">{formatMoney(s.perDayMinor)}</p>
         </div>
-        <div className="rounded-2xl border border-zinc-200 p-4 dark:border-zinc-800">
-          <p className="text-xs text-zinc-500">Not counted (at home, or no country)</p>
-          <p className="text-2xl font-semibold tabular-nums">{formatMoney(s.notCounted.spentMinor)}</p>
-          <p className="text-xs text-zinc-500">
+        <div className="rounded-xl border border-line bg-surface p-4">
+          <p className="text-xs text-muted">Not counted (at home, or no country)</p>
+          <p className="text-2xl font-medium tabular-nums">{formatMoney(s.notCounted.spentMinor)}</p>
+          <p className="text-xs text-muted">
             {s.notCounted.count} transaction{s.notCounted.count === 1 ? "" : "s"}
           </p>
         </div>
       </div>
 
       {s.rows.length === 0 ? (
-        <p className="mb-6 rounded-2xl border border-dashed border-zinc-300 p-10 text-center text-sm text-zinc-500 dark:border-zinc-700">
+        <EmptyState className="mb-6">
           No spending abroad found in these dates. If the trip was a while ago, import the bank statements for those months.
-        </p>
+        </EmptyState>
       ) : (
         <>
           <div className="mb-6 grid gap-3 lg:grid-cols-3">
@@ -125,44 +124,42 @@ export async function TripDetailPage({ id, searchParams }: { id: string; searchP
               <h2 className="text-sm font-medium">
                 Transactions{view.category ? ` in ${view.category}` : ""}
                 {view.category && (
-                  <Link href={query(undefined)} className="ml-2 text-xs font-normal text-brand-600 hover:underline">
+                  <Link href={query(undefined)} className="ml-2 text-xs font-normal text-accent hover:underline">
                     Show all
                   </Link>
                 )}
               </h2>
               <form method="get" action={`/trips/${encodeURIComponent(trip.id)}#transactions`} className="flex flex-wrap items-end gap-2">
-                <label className="flex flex-col gap-1 text-xs text-zinc-500">
-                  Category
-                  <select name="category" defaultValue={view.category ?? ""} className={field}>
+                <Field label="Category">
+                  <Select name="category" defaultValue={view.category ?? ""}>
                     <option value="">All categories</option>
                     {s.byCategory.map((c) => (
                       <option key={c.key} value={c.key}>
                         {c.label}
                       </option>
                     ))}
-                  </select>
-                </label>
-                <label className="flex flex-col gap-1 text-xs text-zinc-500">
-                  Sort
-                  <select name="sort" defaultValue={view.sort} className={field}>
+                  </Select>
+                </Field>
+                <Field label="Sort">
+                  <Select name="sort" defaultValue={view.sort}>
                     {Object.entries(TRIP_SORTS).map(([key, label]) => (
                       <option key={key} value={key}>
                         {label}
                       </option>
                     ))}
-                  </select>
-                </label>
-                <button type="submit" className="rounded-lg bg-brand-500 px-4 py-2 text-sm font-medium text-white hover:bg-brand-600">
+                  </Select>
+                </Field>
+                <Button type="submit">
                   Apply
-                </button>
+                </Button>
               </form>
             </div>
-            <ul className="divide-y divide-zinc-200 rounded-2xl border border-zinc-200 text-sm dark:divide-zinc-800 dark:border-zinc-800">
+            <ul className="divide-y divide-line rounded-xl border border-line bg-surface text-sm">
               {shown.slice(0, ROWS_SHOWN).map((r) => (
                 <li key={r.id} className="flex flex-wrap items-baseline justify-between gap-2 px-4 py-2">
                   <div className="min-w-0">
                     <p className="truncate">{r.description}</p>
-                    <p className="text-xs text-zinc-500">
+                    <p className="text-xs text-muted">
                       {formatDay(r.localDate)} · {r.account} · {KIND_LABELS[r.kind]}
                     </p>
                     <ChangeCategory transactionId={r.id} categoryId={r.categoryId ?? null} label={r.category ?? "Uncategorised"} categories={categories} />
@@ -170,14 +167,14 @@ export async function TripDetailPage({ id, searchParams }: { id: string; searchP
                   <div className="text-right">
                     <Money minor={r.amountMinor} currency={r.currency} />
                     {r.originalCurrency && r.originalAmountMinor !== null && (
-                      <p className="text-xs text-zinc-500 tabular-nums">{formatMoney(r.originalAmountMinor, r.originalCurrency)}</p>
+                      <p className="text-xs text-muted tabular-nums">{formatMoney(r.originalAmountMinor, r.originalCurrency)}</p>
                     )}
                   </div>
                 </li>
               ))}
             </ul>
             {shown.length > ROWS_SHOWN && (
-              <p className="mt-2 text-xs text-zinc-500">
+              <p className="mt-2 text-xs text-muted">
                 Showing {ROWS_SHOWN} of {shown.length}.
               </p>
             )}
@@ -190,13 +187,13 @@ export async function TripDetailPage({ id, searchParams }: { id: string; searchP
           <h2 className="mb-1 text-sm font-medium">
             Subscriptions during this trip · <span className="tabular-nums">{formatMoney(s.subscriptions.spentMinor)}</span>
           </h2>
-          <p className="mb-3 text-xs text-zinc-500">Not counted in the trip. Change a category to move one back.</p>
-          <ul className="divide-y divide-zinc-200 rounded-2xl border border-zinc-200 text-sm dark:divide-zinc-800 dark:border-zinc-800">
+          <p className="mb-3 text-xs text-muted">Not counted in the trip. Change a category to move one back.</p>
+          <ul className="divide-y divide-line rounded-xl border border-line bg-surface text-sm">
             {s.subscriptions.rows.map((r) => (
               <li key={r.id} className="flex flex-wrap items-baseline justify-between gap-2 px-4 py-2">
                 <div className="min-w-0">
                   <p className="truncate">{r.description}</p>
-                  <p className="text-xs text-zinc-500">
+                  <p className="text-xs text-muted">
                     {formatDay(r.localDate)} · {r.account}
                   </p>
                   <ChangeCategory transactionId={r.id} categoryId={r.categoryId ?? null} label={r.category ?? "Uncategorised"} categories={categories} />
@@ -208,10 +205,10 @@ export async function TripDetailPage({ id, searchParams }: { id: string; searchP
         </section>
       )}
 
-      <section className="rounded-2xl border border-zinc-200 p-4 dark:border-zinc-800">
+      <Card>
         <h2 className="mb-1 text-sm font-medium">{trip.auto ? "Rename or change the dates" : "Edit trip"}</h2>
         {trip.auto && (
-          <p className="mb-3 text-xs text-zinc-500">
+          <p className="mb-3 text-xs text-muted">
             Found automatically from your payments abroad. Saving keeps your name and dates, and stops this trip being found again.
           </p>
         )}
@@ -221,7 +218,7 @@ export async function TripDetailPage({ id, searchParams }: { id: string; searchP
             <DeleteTripButton id={trip.id} />
           </div>
         )}
-      </section>
+      </Card>
     </>
   );
 }

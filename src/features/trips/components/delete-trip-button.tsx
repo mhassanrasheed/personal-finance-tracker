@@ -10,11 +10,11 @@ export function DeleteTripButton({ id }: { id: string }) {
     <form action={deleteTrip}>
       <input type="hidden" name="id" value={id} />
       {armed ? (
-        <button type="submit" className="text-sm font-medium text-red-600 hover:underline dark:text-red-400">
+        <button type="submit" className="text-sm font-medium text-negative hover:underline">
           Click again to delete this trip
         </button>
       ) : (
-        <button type="button" onClick={() => setArmed(true)} className="text-sm text-zinc-500 hover:text-red-600 hover:underline">
+        <button type="button" onClick={() => setArmed(true)} className="text-sm text-muted hover:text-negative hover:underline">
           Delete trip
         </button>
       )}

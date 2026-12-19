@@ -1,8 +1,7 @@
 import { Search } from "lucide-react";
+import { Button, buttonClass, Field, Input, Select } from "@/components/ui";
 import { type AccountOption, type CategoryFilterOption, KIND_GROUPS, TRANSACTION_SORTS, type TransactionFilter } from "@/domain/transactions";
 
-const field =
-  "rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm dark:border-zinc-700 dark:bg-zinc-900 dark:[color-scheme:dark]";
 
 /** Plain GET form: filters live in the URL, so they can be bookmarked and work without JavaScript. */
 export function TransactionFilters({
@@ -16,72 +15,66 @@ export function TransactionFilters({
 }) {
   return (
     <form method="get" className="mb-6 flex flex-wrap items-end gap-3">
-      <label className="flex min-w-56 flex-1 flex-col gap-1 text-xs text-zinc-500">
-        Search
+      <label className="flex min-w-56 flex-1 flex-col gap-1 text-sm">
+        <span className="text-secondary">Search</span>
         <span className="relative">
-          <Search className="pointer-events-none absolute top-2.5 left-3 size-4 text-zinc-400" />
-          <input name="q" defaultValue={filter.search} placeholder="Merchant or description" className={`${field} w-full pl-9`} />
+          <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted" />
+          <Input name="q" defaultValue={filter.search} placeholder="Merchant or description" className="w-full pl-9" />
         </span>
       </label>
-      <label className="flex flex-col gap-1 text-xs text-zinc-500">
-        Account
-        <select name="account" defaultValue={filter.accountId ?? ""} className={field}>
+      <Field label="Account">
+        <Select name="account" defaultValue={filter.accountId ?? ""}>
           <option value="">All accounts</option>
           {accounts.map((a) => (
             <option key={a.id} value={a.id}>
               {a.name}
             </option>
           ))}
-        </select>
-      </label>
-      <label className="flex flex-col gap-1 text-xs text-zinc-500">
-        Month
-        <input type="month" name="month" defaultValue={filter.month} className={field} />
-      </label>
-      <label className="flex flex-col gap-1 text-xs text-zinc-500">
-        Direction
-        <select name="direction" defaultValue={filter.direction ?? ""} className={field}>
+        </Select>
+      </Field>
+      <Field label="Month">
+        <Input type="month" name="month" defaultValue={filter.month} />
+      </Field>
+      <Field label="Direction">
+        <Select name="direction" defaultValue={filter.direction ?? ""}>
           <option value="">In and out</option>
           <option value="out">Money out</option>
           <option value="in">Money in</option>
-        </select>
-      </label>
-      <label className="flex flex-col gap-1 text-xs text-zinc-500">
-        Type
-        <select name="type" defaultValue={filter.type ?? ""} className={field}>
+        </Select>
+      </Field>
+      <Field label="Type">
+        <Select name="type" defaultValue={filter.type ?? ""}>
           <option value="">All types</option>
           {Object.entries(KIND_GROUPS).map(([key, g]) => (
             <option key={key} value={key}>
               {g.label}
             </option>
           ))}
-        </select>
-      </label>
-      <label className="flex flex-col gap-1 text-xs text-zinc-500">
-        Category
-        <select name="category" defaultValue={filter.categoryId ?? ""} className={field}>
+        </Select>
+      </Field>
+      <Field label="Category">
+        <Select name="category" defaultValue={filter.categoryId ?? ""}>
           <option value="">All categories</option>
           {categories.map((c) => (
             <option key={c.id} value={c.id}>
               {c.label}
             </option>
           ))}
-        </select>
-      </label>
-      <label className="flex flex-col gap-1 text-xs text-zinc-500">
-        Sort
-        <select name="sort" defaultValue={filter.sort ?? "date"} className={field}>
+        </Select>
+      </Field>
+      <Field label="Sort">
+        <Select name="sort" defaultValue={filter.sort ?? "date"}>
           {Object.entries(TRANSACTION_SORTS).map(([key, label]) => (
             <option key={key} value={key}>
               {label}
             </option>
           ))}
-        </select>
-      </label>
-      <button type="submit" className="rounded-lg bg-brand-500 px-4 py-2 text-sm font-medium text-white hover:bg-brand-600">
+        </Select>
+      </Field>
+      <Button type="submit">
         Apply
-      </button>
-      <a href="/transactions" className="px-2 py-2 text-sm text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-100">
+      </Button>
+      <a href="/transactions" className={buttonClass({ variant: "quiet" })}>
         Clear
       </a>
     </form>

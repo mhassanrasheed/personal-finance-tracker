@@ -1,6 +1,7 @@
 "use client";
 
 import { useActionState } from "react";
+import { Button, Select } from "@/components/ui";
 import { changeCategory, type ChangeCategoryState } from "../server/actions";
 
 export interface CategoryChoice {
@@ -8,7 +9,6 @@ export interface CategoryChoice {
   label: string;
 }
 
-const field = "rounded-lg border border-zinc-300 bg-white px-2 py-1 text-xs dark:border-zinc-700 dark:bg-zinc-900";
 
 /**
  * A small "Change" control for one transaction: pick a category, and optionally file every
@@ -29,12 +29,12 @@ export function ChangeCategory({
   const [state, action, pending] = useActionState<ChangeCategoryState, FormData>(changeCategory, null);
   return (
     <details className="group text-xs">
-      <summary className="cursor-pointer list-none text-zinc-600 hover:text-brand-600 dark:text-zinc-400">
-        {label} <span className="text-brand-600 group-open:hidden">· change</span>
+      <summary className="cursor-pointer list-none text-secondary hover:text-accent">
+        {label} <span className="text-accent group-open:hidden">· change</span>
       </summary>
       <form action={action} className="mt-2 flex flex-wrap items-center gap-2">
         <input type="hidden" name="transactionId" value={transactionId} />
-        <select name="category" required defaultValue={categoryId ?? ""} aria-label="New category" className={field}>
+        <Select name="category" required defaultValue={categoryId ?? ""} aria-label="New category" controlSize="sm">
           <option value="" disabled>
             Pick a category
           </option>
@@ -43,15 +43,15 @@ export function ChangeCategory({
               {c.label}
             </option>
           ))}
-        </select>
-        <label className="flex items-center gap-1 text-zinc-500">
+        </Select>
+        <label className="flex items-center gap-1 text-muted">
           <input type="checkbox" name="remember" /> Every payment to this shop
         </label>
-        <button type="submit" disabled={pending} className="rounded-lg bg-brand-500 px-3 py-1 font-medium text-white hover:bg-brand-600 disabled:opacity-60">
+        <Button type="submit" disabled={pending} size="sm">
           {pending ? "Saving…" : "Save"}
-        </button>
+        </Button>
         {state && (
-          <span role="status" className={state.ok ? "text-emerald-600" : "text-red-600"}>
+          <span role="status" className={state.ok ? "text-positive" : "text-negative"}>
             {state.ok ? state.message : state.error}
           </span>
         )}

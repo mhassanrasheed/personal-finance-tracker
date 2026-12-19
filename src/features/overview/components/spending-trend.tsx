@@ -11,8 +11,8 @@ export function SpendingTrend({ period, trend, hrefFor }: { period: Period; tren
   const last = trend.length - 1;
   return (
     <figure>
-      <div className="relative flex items-end gap-0.5 border-b border-zinc-200 dark:border-zinc-800" style={{ height: HEIGHT }}>
-        <span className="pointer-events-none absolute left-0 top-0 text-[11px] text-zinc-400 tabular-nums">{formatMoney(max)}</span>
+      <div className="relative flex items-end gap-0.5 border-b border-line" style={{ height: HEIGHT }}>
+        <span className="pointer-events-none absolute left-0 top-0 text-xs text-muted tabular-nums">{formatMoney(max)}</span>
         {trend.map((t, i) => {
           const h = t.spentMinor > 0 ? Math.max(2, Math.round((t.spentMinor / max) * (HEIGHT - 20))) : 0;
           const title = `${periodTitle(period, t.start, t.end)}: ${formatMoney(t.spentMinor)}`;
@@ -21,12 +21,12 @@ export function SpendingTrend({ period, trend, hrefFor }: { period: Period; tren
           return (
             <Link key={t.start} href={hrefFor(t.start)} aria-label={title} className="group relative flex h-full flex-1 items-end justify-center outline-none">
               <span
-                className={`w-full max-w-10 rounded-t ${i === last ? "bg-brand-500" : "bg-brand-500/35 group-hover:bg-brand-500/60 group-focus-visible:bg-brand-500/60"}`}
+                className={`w-full max-w-10 rounded-t ${i === last ? "bg-accent" : "bg-accent/35 group-hover:bg-accent/60 group-focus-visible:bg-accent/60"}`}
                 style={{ height: h }}
               />
               <span
                 role="tooltip"
-                className={`pointer-events-none absolute bottom-full z-10 mb-1 hidden ${anchor} whitespace-nowrap rounded-md bg-zinc-900 px-2 py-1 text-xs text-white shadow group-hover:block group-focus-visible:block dark:bg-zinc-100 dark:text-zinc-900`}
+                className={`pointer-events-none absolute bottom-full z-10 mb-1 hidden ${anchor} whitespace-nowrap rounded-md bg-ink px-2 py-1 text-xs text-page shadow group-hover:block group-focus-visible:block`}
               >
                 {title}
               </span>
@@ -34,7 +34,7 @@ export function SpendingTrend({ period, trend, hrefFor }: { period: Period; tren
           );
         })}
       </div>
-      <div className="mt-1 flex gap-0.5 text-center text-[10px] text-zinc-500">
+      <div className="mt-1 flex gap-0.5 text-center text-[10px] text-muted">
         {trend.map((t) => (
           <span key={t.start} className="flex-1 truncate">
             {barLabel(period, t.start)}

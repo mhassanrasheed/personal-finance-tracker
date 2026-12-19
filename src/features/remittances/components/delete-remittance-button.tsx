@@ -10,11 +10,11 @@ export function DeleteRemittanceButton({ id }: { id: string }) {
     <form action={deleteRemittance}>
       <input type="hidden" name="id" value={id} />
       {armed ? (
-        <button type="submit" className="text-xs font-medium text-red-600 hover:underline dark:text-red-400">
+        <button type="submit" className="text-xs font-medium text-negative hover:underline">
           Click again to delete
         </button>
       ) : (
-        <button type="button" onClick={() => setArmed(true)} className="text-xs text-zinc-500 hover:text-red-600 hover:underline">
+        <button type="button" onClick={() => setArmed(true)} className="text-xs text-muted hover:text-negative hover:underline">
           Delete
         </button>
       )}

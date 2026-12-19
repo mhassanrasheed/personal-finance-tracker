@@ -1,6 +1,7 @@
 "use client";
 
 import { useActionState } from "react";
+import { Button } from "@/components/ui";
 import { linkPair, markUntracked, type TransferActionState, unlink } from "../server/actions";
 
 const ACTIONS = { link: linkPair, untracked: markUntracked, unlink };
@@ -23,18 +24,10 @@ export function TransferAction({
       {Object.entries(fields).map(([k, v]) => (
         <input key={k} type="hidden" name={k} value={v} />
       ))}
-      <button
-        type="submit"
-        disabled={pending}
-        className={
-          primary
-            ? "rounded-lg bg-brand-500 px-3 py-1 text-xs font-medium text-white hover:bg-brand-600 disabled:opacity-60"
-            : "rounded-lg border border-zinc-300 px-3 py-1 text-xs hover:bg-zinc-50 disabled:opacity-60 dark:border-zinc-700 dark:hover:bg-zinc-800"
-        }
-      >
+      <Button type="submit" disabled={pending} size="sm" variant={primary ? "primary" : "secondary"}>
         {pending ? "Saving…" : label}
-      </button>
-      {state && !state.ok && <span className="text-xs text-red-600">{state.error}</span>}
+      </Button>
+      {state && !state.ok && <span className="text-xs text-negative">{state.error}</span>}
     </form>
   );
 }

@@ -1,4 +1,4 @@
-import { PageHeader } from "@/components/ui";
+import { EmptyState, PageHeader } from "@/components/ui";
 import { MAX_ROWS_PER_FILE } from "@/domain/categorisation";
 import { UnmatchedTransfers } from "@/features/transfers";
 import { loadReview } from "../server/queries";
@@ -20,12 +20,12 @@ export async function ReviewPage() {
       />
       <UnmatchedTransfers />
       {total === 0 ? (
-        <p className="rounded-2xl border border-dashed border-zinc-300 p-10 text-center text-sm text-zinc-500 dark:border-zinc-700">
+        <EmptyState>
           Nothing to review. Every transaction has a category.
-        </p>
+        </EmptyState>
       ) : (
         <>
-          <p className="mb-4 text-sm text-zinc-500">
+          <p className="mb-4 text-sm text-muted">
             {total.toLocaleString("en-GB")} transaction{total === 1 ? "" : "s"} in {groups.length.toLocaleString("en-GB")} group
             {groups.length === 1 ? "" : "s"}
             {groups.length > shown.length ? `. Showing the ${shown.length} biggest.` : "."}

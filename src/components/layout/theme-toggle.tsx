@@ -1,6 +1,7 @@
 "use client";
 
 import { Moon, Sun } from "lucide-react";
+import { navRow, navRowIdle } from "./nav-row";
 
 export function ThemeToggle() {
   function toggle() {
@@ -10,14 +11,11 @@ export function ThemeToggle() {
   }
 
   return (
-    <button
-      type="button"
-      onClick={toggle}
-      aria-label="Toggle dark mode"
-      className="rounded-lg p-2 text-zinc-500 hover:bg-zinc-100 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-100"
-    >
-      <Sun className="hidden size-4 dark:block" />
-      <Moon className="size-4 dark:hidden" />
+    <button type="button" onClick={toggle} className={`${navRow} ${navRowIdle}`}>
+      <Sun className="hidden size-4 shrink-0 dark:block" aria-hidden />
+      <Moon className="size-4 shrink-0 dark:hidden" aria-hidden />
+      <span className="dark:hidden">Dark mode</span>
+      <span className="hidden dark:inline">Light mode</span>
     </button>
   );
 }

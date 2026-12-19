@@ -3,15 +3,104 @@
 /* Class-based dark mode: <html class="dark"> */
 @custom-variant dark (&:where(.dark, .dark *));
 
-@theme {
-  --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
-  --color-brand-500: oklch(0.62 0.17 255);
-  --color-brand-600: oklch(0.55 0.18 255);
-}
-
+/*
+ * Colour roles. Use these (bg-surface, text-muted, border-line...) instead of raw palette colours:
+ * each has a light and a dark value, so components need no dark: variants.
+ * Text roles reach 4.5:1 on every surface they sit on.
+ */
 :root {
   color-scheme: light;
+
+  --page: #fafafa;
+  --surface: #ffffff;
+  --raised: #f1f1f2;
+  --line: #e4e4e6;
+  --line-strong: #c6c6ca;
+
+  --ink: #171717;
+  --secondary: #525256;
+  --muted: #67676c;
+
+  --accent: #1f4f8f;
+  --accent-hover: #183f73;
+  --on-accent: #ffffff;
+
+  --positive: #14713a;
+  --positive-soft: #e9f5ed;
+  --negative: #b91c1c;
+  --negative-soft: #fcedec;
+  --warning: #8a4b08;
+  --warning-soft: #fcf3e0;
 }
+
 :root.dark {
   color-scheme: dark;
+
+  --page: #141415;
+  --surface: #19191b;
+  --raised: #232325;
+  --line: #2b2b2e;
+  --line-strong: #46464b;
+
+  --ink: #ededed;
+  --secondary: #b0b0b5;
+  --muted: #96969c;
+
+  --accent: #8fb4e8;
+  --accent-hover: #a9c6ef;
+  --on-accent: #141415;
+
+  --positive: #5cc98f;
+  --positive-soft: #18291f;
+  --negative: #f28b8b;
+  --negative-soft: #321c1d;
+  --warning: #e3b565;
+  --warning-soft: #2e2516;
+}
+
+@theme inline {
+  --font-sans: var(--font-plex-sans), ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+  --font-mono: var(--font-plex-mono), ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+
+  --color-page: var(--page);
+  --color-surface: var(--surface);
+  --color-raised: var(--raised);
+  --color-line: var(--line);
+  --color-line-strong: var(--line-strong);
+
+  --color-ink: var(--ink);
+  --color-secondary: var(--secondary);
+  --color-muted: var(--muted);
+
+  --color-accent: var(--accent);
+  --color-accent-hover: var(--accent-hover);
+  --color-on-accent: var(--on-accent);
+
+  --color-positive: var(--positive);
+  --color-positive-soft: var(--positive-soft);
+  --color-negative: var(--negative);
+  --color-negative-soft: var(--negative-soft);
+  --color-warning: var(--warning);
+  --color-warning-soft: var(--warning-soft);
+}
+
+@layer base {
+  :focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+
+  ::placeholder {
+    color: var(--muted);
+    opacity: 1;
+  }
+
+  input[type="checkbox"] {
+    accent-color: var(--accent);
+  }
+
+  /* One stroke for every icon. */
+  .lucide {
+    stroke-width: 1.5;
+  }
 }
