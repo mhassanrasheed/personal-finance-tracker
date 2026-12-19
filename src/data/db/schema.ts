@@ -454,7 +454,7 @@ export const remittances = pgTable("remittances", {
   recipientName: text("recipient_name"),
   purpose: remittancePurposeEnum("purpose").notNull().default("family"),
   status: remittanceStatusEnum("status").notNull().default("completed"),
-  source: text("source").notNull(), // "manual" | "lemfi_xlsx"
+  source: text("source").notNull(), // "manual" | "lemfi_statement"
   notes: text("notes"),
   ...timestamps,
 });

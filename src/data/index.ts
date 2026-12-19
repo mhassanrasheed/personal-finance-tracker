@@ -13,7 +13,7 @@ export {
   type PublicKeyCredentialRequestOptionsJSON,
   type RegistrationResponseJSON,
 } from "./auth";
-export { CSV_FORMATS, DrizzleImportRepository, readCsvStatement, UnsupportedStatementError } from "./importers";
+export { CSV_FORMATS, DrizzleImportRepository, readCsvStatement, readLemfiStatement, UnsupportedStatementError } from "./importers";
 export { DrizzleTransactionQueryRepository } from "./repositories/drizzle-transaction-query-repository";
 export { DrizzleSyncRepository } from "./sync";
 export { DrizzleConnectionRepository } from "./connections";
@@ -43,4 +43,4 @@ export { DrizzleManualTransferRepository, DrizzleTransferRepository } from "./tr
 export { DrizzleCategorisationRepository } from "./categorisation";
 export { DrizzleAiReviewRepository, DrizzleReviewRepository } from "./review";
 export { DrizzleTripRepository } from "./trips";
-export { DrizzleRemittanceRepository } from "./remittances";
+export { DrizzleLemfiImportRepository, DrizzleRemittanceRepository } from "./remittances";

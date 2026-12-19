@@ -1,9 +1,10 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { DrizzleRemittanceRepository, getDb } from "@/data";
+import { DrizzleCategorisationRepository, DrizzleLemfiImportRepository, DrizzleRemittanceRepository, getDb, readLemfiStatement, UnsupportedStatementError } from "@/data";
+import { categoriseTransactions } from "@/domain/categorisation";
 import { APP_TIME_ZONE } from "@/domain/importing";
-import { parseRemittanceInput, recordRemittance, RemittanceInputError } from "@/domain/remittances";
+import { importLemfiStatement, parseRemittanceInput, recordRemittance, RemittanceInputError } from "@/domain/remittances";
 import { requireSession } from "@/features/auth";
 
 export type RemittanceFormState = { ok: true; message: string } | { ok: false; error: string } | null;
@@ -31,4 +32,38 @@ export async function deleteRemittance(form: FormData): Promise<void> {
   const id = form.get("id");
   if (typeof id === "string" && UUID.test(id)) await new DrizzleRemittanceRepository(getDb()).remove(id);
   revalidatePath("/remittances");
+}
+
+const MAX_UPLOAD_BYTES = 2 * 1024 * 1024;
+
+export type LemfiImportState = { ok: true; message: string } | { ok: false; error: string } | null;
+
+const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+
+/** Imports a LemFi account statement, then re-files rows so learned LemFi payees take effect. */
+export async function importLemfi(_prev: LemfiImportState, form: FormData): Promise<LemfiImportState> {
+  await requireSession();
+  const file = form.get("file");
+  if (!(file instanceof File) || file.size === 0) return { ok: false, error: "Choose the LemFi statement (CSV)." };
+  if (!/\.csv$/i.test(file.name)) return { ok: false, error: "Choose the CSV version of the statement." };
+  if (file.size > MAX_UPLOAD_BYTES) return { ok: false, error: "That file is over 2 MB. Export a shorter date range." };
+  try {
+    const db = getDb();
+    const rows = readLemfiStatement(new Uint8Array(await file.arrayBuffer()));
+    const report = await importLemfiStatement(new DrizzleLemfiImportRepository(db), rows);
+    if (report.payeesLearned > 0) await categoriseTransactions(new DrizzleCategorisationRepository(db), { redo: true });
+    revalidatePath("/", "layout");
+    if (report.transfers === 0) return { ok: true, message: "No transfers in this statement." };
+    if (report.added === 0) return { ok: true, message: `Nothing new: all ${plural(report.transfers, "transfer")} in this statement were already recorded.` };
+    const parts = [
+      `Added ${plural(report.added, "transfer")}, ${report.matched} matched to a bank payment.`,
+      report.alreadyRecorded ? `${report.alreadyRecorded} were already recorded.` : "",
+      report.payeesLearned ? "Future LemFi payments from your bank will be picked up automatically." : "",
+    ];
+    return { ok: true, message: parts.filter(Boolean).join(" ") };
+  } catch (e) {
+    if (e instanceof UnsupportedStatementError) return { ok: false, error: e.message };
+    console.error("LemFi import failed:", e instanceof Error ? e.name : "unknown error");
+    return { ok: false, error: "The import failed. Nothing was saved. Please try again." };
+  }
 }

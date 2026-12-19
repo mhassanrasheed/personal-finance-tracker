@@ -9,7 +9,8 @@ export interface Remittance {
   /** Pounds converted (what you paid, less the fee). */
   sendAmountMinor: number;
   feeMinor: number;
-  receiveAmountMinor: number;
+  /** Rupees received, when you know them (LemFi's statement doesn't show them). */
+  receiveAmountMinor: number | null;
   receiveCurrency: string;
   recipientName: string | null;
   purpose: RemittancePurpose;
@@ -49,14 +50,14 @@ export class RemittanceInputError extends Error {
 export const totalPaidMinor = (r: Pick<Remittance, "sendAmountMinor" | "feeMinor">) => r.sendAmountMinor + r.feeMinor;
 
 /** Rupees per pound on the converted amount, e.g. 372.45. */
-export function rateOf(r: Pick<Remittance, "sendAmountMinor" | "receiveAmountMinor">): number {
-  return r.sendAmountMinor > 0 ? Math.round((r.receiveAmountMinor / r.sendAmountMinor) * 100) / 100 : 0;
+export function rateOf(r: Pick<Remittance, "sendAmountMinor" | "receiveAmountMinor">): number | null {
+  return r.receiveAmountMinor !== null && r.sendAmountMinor > 0 ? Math.round((r.receiveAmountMinor / r.sendAmountMinor) * 100) / 100 : null;
 }
 
 /** Rupees per pound on everything you paid, fee included: the rate you really got. */
-export function effectiveRateOf(r: Pick<Remittance, "sendAmountMinor" | "feeMinor" | "receiveAmountMinor">): number {
+export function effectiveRateOf(r: Pick<Remittance, "sendAmountMinor" | "feeMinor" | "receiveAmountMinor">): number | null {
   const paid = totalPaidMinor(r);
-  return paid > 0 ? Math.round((r.receiveAmountMinor / paid) * 100) / 100 : 0;
+  return r.receiveAmountMinor !== null && paid > 0 ? Math.round((r.receiveAmountMinor / paid) * 100) / 100 : null;
 }
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
@@ -82,7 +83,7 @@ export function parseRemittanceInput(form: Record<string, unknown>, today: strin
   const paid = money(form.paid, "what you paid");
   const fee = money(form.fee || "0", "the fee", true);
   if (fee >= paid) throw new RemittanceInputError("The fee must be less than what you paid.");
-  const received = money(form.received, "the rupees received");
+  const received = typeof form.received === "string" && form.received.trim() !== "" ? money(form.received, "the rupees received") : null;
   const purpose = (REMITTANCE_PURPOSES as readonly string[]).includes(form.purpose as string) ? (form.purpose as RemittancePurpose) : "family";
   const funding = typeof form.fundingTransactionId === "string" && form.fundingTransactionId !== "" ? form.fundingTransactionId : null;
   return {
@@ -132,24 +133,28 @@ export interface PeriodTotal {
   count: number;
   paidMinor: number;
   feeMinor: number;
+  /** Rupees received, over the transfers where you entered them. */
   receivedMinor: number;
-  /** Rupees per pound over the period, fee included. */
-  effectiveRate: number;
+  /** Rupees per pound, fee included, over the transfers with rupees entered; null if none. */
+  effectiveRate: number | null;
 }
 
 function totals(rows: readonly Remittance[], keyOf: (r: Remittance) => string): PeriodTotal[] {
-  const map = new Map<string, PeriodTotal>();
+  const map = new Map<string, PeriodTotal & { ratedPaid: number }>();
   for (const r of rows) {
     const key = keyOf(r);
-    const t = map.get(key) ?? { key, count: 0, paidMinor: 0, feeMinor: 0, receivedMinor: 0, effectiveRate: 0 };
+    const t = map.get(key) ?? { key, count: 0, paidMinor: 0, feeMinor: 0, receivedMinor: 0, effectiveRate: null, ratedPaid: 0 };
     t.count += 1;
     t.paidMinor += totalPaidMinor(r);
     t.feeMinor += r.feeMinor;
-    t.receivedMinor += r.receiveAmountMinor;
+    if (r.receiveAmountMinor !== null) {
+      t.receivedMinor += r.receiveAmountMinor;
+      t.ratedPaid += totalPaidMinor(r);
+    }
     map.set(key, t);
   }
   return [...map.values()]
-    .map((t) => ({ ...t, effectiveRate: t.paidMinor > 0 ? Math.round((t.receivedMinor / t.paidMinor) * 100) / 100 : 0 }))
+    .map(({ ratedPaid, ...t }) => ({ ...t, effectiveRate: ratedPaid > 0 ? Math.round((t.receivedMinor / ratedPaid) * 100) / 100 : null }))
     .sort((a, b) => b.key.localeCompare(a.key));
 }
 

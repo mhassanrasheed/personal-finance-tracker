@@ -31,7 +31,7 @@ export function RemittanceForm({ funding }: { funding?: { transactionId: string;
         </label>
         <label className="flex flex-col gap-1 text-sm">
           <span className="text-zinc-600 dark:text-zinc-400">Received (Rs)</span>
-          <input name="received" required inputMode="decimal" placeholder="185000" className={`${field} w-32`} />
+          <input name="received" inputMode="decimal" placeholder="Optional" className={`${field} w-32`} />
         </label>
         <label className="flex flex-col gap-1 text-sm">
           <span className="text-zinc-600 dark:text-zinc-400">To</span>

@@ -22,10 +22,11 @@ describe("parseRemittanceInput", () => {
     expect(r).toMatchObject({ sentOn: "2030-12-01", sendAmountMinor: 49801, feeMinor: 199, receiveAmountMinor: 18_500_000, recipientName: "Example Person", reference: null, purpose: "family" });
     expect(parseRemittanceInput(form({ fee: "" }), TODAY).feeMinor).toBe(0);
     expect(parseRemittanceInput(form({ purpose: "nonsense" }), TODAY).purpose).toBe("family");
+    expect(parseRemittanceInput(form({ received: " " }), TODAY).receiveAmountMinor).toBeNull();
   });
 
   it("explains bad input", () => {
-    for (const bad of [{ sentOn: "" }, { sentOn: "2031-01-01" }, { paid: "abc" }, { paid: "0" }, { received: "" }, { fee: "600" }, { fee: "-1" }]) {
+    for (const bad of [{ sentOn: "" }, { sentOn: "2031-01-01" }, { paid: "abc" }, { paid: "0" }, { received: "lots" }, { fee: "600" }, { fee: "-1" }]) {
       expect(() => parseRemittanceInput(form(bad), TODAY)).toThrow(RemittanceInputError);
     }
   });
@@ -36,7 +37,8 @@ describe("rates", () => {
     const r = { sendAmountMinor: 49801, feeMinor: 199, receiveAmountMinor: 18_500_000 };
     expect(rateOf(r)).toBe(371.48);
     expect(effectiveRateOf(r)).toBe(370);
-    expect(rateOf({ sendAmountMinor: 0, receiveAmountMinor: 1 })).toBe(0);
+    expect(rateOf({ sendAmountMinor: 0, receiveAmountMinor: 1 })).toBeNull();
+    expect(effectiveRateOf({ sendAmountMinor: 100, feeMinor: 0, receiveAmountMinor: null })).toBeNull();
   });
 });
 
@@ -86,7 +88,7 @@ describe("recordRemittance", () => {
 });
 
 describe("summariseRemittances", () => {
-  const r = (sentOn: string, sendAmountMinor: number, feeMinor: number, receiveAmountMinor: number): Remittance => ({
+  const r = (sentOn: string, sendAmountMinor: number, feeMinor: number, receiveAmountMinor: number | null): Remittance => ({
     id: sentOn,
     sentOn,
     sendAmountMinor,
@@ -107,5 +109,13 @@ describe("summariseRemittances", () => {
       ["2029", 1, 10000, 0, 3_500_000, 350],
     ]);
     expect(s.byMonth.map((m) => m.key)).toEqual(["2030-12", "2030-11", "2029-12"]);
+  });
+
+  it("works out the rate only over transfers with rupees entered", () => {
+    const s = summariseRemittances([r("2030-11-02", 19900, 100, 7_400_000), r("2030-12-01", 30000, 0, null), r("2029-12-01", 10000, 0, null)]);
+    expect(s.byYear.map((y) => [y.key, y.paidMinor, y.receivedMinor, y.effectiveRate])).toEqual([
+      ["2030", 50000, 7_400_000, 370],
+      ["2029", 10000, 0, null],
+    ]);
   });
 });

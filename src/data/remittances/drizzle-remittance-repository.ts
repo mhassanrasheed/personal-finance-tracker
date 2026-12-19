@@ -35,7 +35,7 @@ export class DrizzleRemittanceRepository implements RemittanceRepository {
       .leftJoin(transactions, eq(transactions.id, remittances.fundingTransactionId))
       .leftJoin(accounts, eq(accounts.id, transactions.accountId))
       .orderBy(desc(remittances.sentAt), desc(remittances.id));
-    return rows.map((r) => ({ ...r, receiveAmountMinor: r.receiveAmountMinor ?? 0 }));
+    return rows;
   }
 
   async waitingPayments(): Promise<WaitingPayment[]> {
@@ -77,7 +77,7 @@ export class DrizzleRemittanceRepository implements RemittanceRepository {
           feeMinor: input.feeMinor,
           receiveAmountMinor: input.receiveAmountMinor,
           receiveCurrency: input.receiveCurrency,
-          fxRate: input.sendAmountMinor > 0 ? (input.receiveAmountMinor / input.sendAmountMinor).toFixed(6) : null,
+          fxRate: input.receiveAmountMinor !== null && input.sendAmountMinor > 0 ? (input.receiveAmountMinor / input.sendAmountMinor).toFixed(6) : null,
           recipientName: input.recipientName,
           purpose: input.purpose,
           status: "completed",

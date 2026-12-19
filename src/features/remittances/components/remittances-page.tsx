@@ -2,6 +2,7 @@ import { formatMoney, PageHeader } from "@/components/ui";
 import { effectiveRateOf, type PeriodTotal, totalPaidMinor } from "@/domain/remittances";
 import { loadRemittances } from "../server/queries";
 import { DeleteRemittanceButton } from "./delete-remittance-button";
+import { LemfiStatementForm } from "./lemfi-statement-form";
 import { RemittanceForm } from "./remittance-form";
 
 const MONTHS_SHOWN = 12;
@@ -34,8 +35,8 @@ function Totals({ title, rows }: { title: string; rows: PeriodTotal[] }) {
               </td>
               <td className="py-1.5 text-right tabular-nums">{formatMoney(t.paidMinor)}</td>
               <td className="py-1.5 text-right tabular-nums text-zinc-500">{formatMoney(t.feeMinor)}</td>
-              <td className="py-1.5 text-right tabular-nums">{pkr(t.receivedMinor)}</td>
-              <td className="py-1.5 text-right tabular-nums">{t.effectiveRate.toFixed(2)}</td>
+              <td className="py-1.5 text-right tabular-nums">{t.receivedMinor > 0 ? pkr(t.receivedMinor) : "—"}</td>
+              <td className="py-1.5 text-right tabular-nums">{t.effectiveRate?.toFixed(2) ?? "—"}</td>
             </tr>
           ))}
         </tbody>
@@ -50,13 +51,21 @@ export async function RemittancesPage() {
     <>
       <PageHeader
         title="Remittances"
-        description="Money you send home through LemFi. Payments to LemFi never count as spending; record what arrived to see totals and the rate you got."
+        description="Money you send home through LemFi. Payments to LemFi never count as spending. Import LemFi's statement to record every transfer and match it to the bank payment behind it."
       />
+
+      <section className={`${card} mb-6`}>
+        <h2 className="mb-1 text-sm font-medium">Import a LemFi statement</h2>
+        <p className="mb-3 text-sm text-zinc-500">
+          In the LemFi app: profile, Account Statement, the GBP account, any date range, CSV. Importing the same months again adds nothing twice.
+        </p>
+        <LemfiStatementForm />
+      </section>
 
       {waiting.length > 0 && (
         <section className={`${card} mb-6`}>
           <h2 className="mb-1 text-sm font-medium">LemFi payments waiting for details ({waiting.length})</h2>
-          <p className="mb-3 text-sm text-zinc-500">Add the fee and the rupees received from the LemFi app.</p>
+          <p className="mb-3 text-sm text-zinc-500">Import a newer LemFi statement to record them, or add one by hand.</p>
           <ul className="space-y-4">
             {waiting.map((w) => (
               <li key={w.transactionId}>
@@ -93,14 +102,14 @@ export async function RemittancesPage() {
                     {r.recipientName ? ` · ${r.recipientName}` : ""}
                   </p>
                   <p className="text-xs text-zinc-500">
-                    Fee {formatMoney(r.feeMinor)} · rate {effectiveRateOf(r).toFixed(2)} after fees
+                    {r.receiveAmountMinor === null ? "Rupees not entered" : `Fee ${formatMoney(r.feeMinor)} · rate ${effectiveRateOf(r)?.toFixed(2)} after fees`}
                     {r.fundingAccount ? ` · paid from ${r.fundingAccount}` : " · no bank payment linked"}
                   </p>
                 </div>
                 <div className="flex items-baseline gap-4">
                   <div className="text-right">
-                    <p className="tabular-nums">{pkr(r.receiveAmountMinor)}</p>
-                    <p className="text-xs tabular-nums text-zinc-500">{formatMoney(totalPaidMinor(r))}</p>
+                    <p className="tabular-nums">{formatMoney(totalPaidMinor(r))}</p>
+                    {r.receiveAmountMinor !== null && <p className="text-xs tabular-nums text-zinc-500">{pkr(r.receiveAmountMinor)}</p>}
                   </div>
                   <DeleteRemittanceButton id={r.id} />
                 </div>

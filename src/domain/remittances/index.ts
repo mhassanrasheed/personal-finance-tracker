@@ -14,3 +14,16 @@ export {
   totalPaidMinor,
   type WaitingPayment,
 } from "./remittance";
+export {
+  chooseFunding,
+  type FundingCandidate,
+  type ImportedRemittance,
+  importLemfiStatement,
+  LEMFI_RULE_PRIORITY,
+  type LemfiImportReport,
+  type LemfiImportRepository,
+  type LemfiStatementRow,
+  type MerchantStats,
+  pairTopUps,
+  REF_PREFIX,
+} from "./lemfi-statement";
