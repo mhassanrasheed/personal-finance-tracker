@@ -1,5 +1,8 @@
 export const APP_TIME_ZONE = "Europe/London";
 
+/** Today in the UK, "YYYY-MM-DD". */
+export const todayUk = () => new Intl.DateTimeFormat("en-CA", { timeZone: APP_TIME_ZONE }).format(new Date());
+
 /** "31/01/2030" (UK, day first) or "2030-01-31" -> "2030-01-31". Returns null if not a real date. */
 export function parseStatementDate(input: string | undefined): string | null {
   if (!input) return null;

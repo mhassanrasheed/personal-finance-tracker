@@ -3,14 +3,13 @@
 import { revalidatePath } from "next/cache";
 import { DrizzleCategorisationRepository, DrizzleLemfiImportRepository, DrizzleRemittanceRepository, getDb, readLemfiStatement, UnsupportedStatementError } from "@/data";
 import { categoriseTransactions } from "@/domain/categorisation";
-import { APP_TIME_ZONE } from "@/domain/importing";
+import { todayUk } from "@/domain/importing";
 import { importLemfiStatement, isRemittancePurpose, parseRemittanceInput, recordRemittance, RemittanceInputError } from "@/domain/remittances";
 import { requireSession } from "@/features/auth";
 
 export type RemittanceFormState = { ok: true; message: string } | { ok: false; error: string } | null;
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const todayUk = () => new Intl.DateTimeFormat("en-CA", { timeZone: APP_TIME_ZONE }).format(new Date());
 
 export async function addRemittance(_prev: RemittanceFormState, form: FormData): Promise<RemittanceFormState> {
   await requireSession();

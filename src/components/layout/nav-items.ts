@@ -1,4 +1,4 @@
-import { ArrowLeftRight, Landmark, LayoutDashboard, ListChecks, Plane, Send, Upload, type LucideIcon } from "lucide-react";
+import { ArrowLeftRight, Gauge, Landmark, LayoutDashboard, ListChecks, Plane, Send, Upload, type LucideIcon } from "lucide-react";
 
 export type NavItem = { href: string; label: string; icon: LucideIcon };
 
@@ -7,6 +7,7 @@ export const NAV_ITEMS: NavItem[] = [
   { href: "/", label: "Overview", icon: LayoutDashboard },
   { href: "/transactions", label: "Transactions", icon: ArrowLeftRight },
   { href: "/review", label: "Review", icon: ListChecks },
+  { href: "/budgets", label: "Budgets", icon: Gauge },
   { href: "/trips", label: "Trips", icon: Plane },
   { href: "/remittances", label: "Remittances", icon: Send },
   { href: "/accounts", label: "Accounts", icon: Landmark },

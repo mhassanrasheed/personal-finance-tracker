@@ -4,7 +4,7 @@ export {
   IMPORT_ACCOUNT_CHOICES,
   type ImportAccountChoice,
 } from "./account-choices";
-export { APP_TIME_ZONE, parseStatementDate, ukLocalToInstant } from "./dates";
+export { APP_TIME_ZONE, parseStatementDate, todayUk, ukLocalToInstant } from "./dates";
 export { cleanDescription, type DedupFields, dedupKeys, normaliseDescription } from "./dedup";
 export { importStatement } from "./import-statement";
 export { parseMoneyToMinor } from "./money";

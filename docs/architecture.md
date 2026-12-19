@@ -219,6 +219,16 @@ Money in counts income and interest, but not money filed under a category that i
 
 Hidden accounts, reversed rows and rows replaced by a newer copy are left out. Logic: `src/domain/dashboard`; storage: `src/data/dashboard`; page: `src/features/overview`.
 
+### Budgets
+
+`/budgets` compares each top-level spending category with a monthly limit, for this month or an earlier one (`?month=YYYY-MM`). Spending is counted exactly as on the Overview (same rows, refunds taken off, children rolled up, non-spending categories left out). Limits are typed in pounds, optional, and apply to every month, past ones included: changing one changes how earlier months look too. They are stored in `budgets` with an empty `month`; a row for one particular month is allowed by the table but not used yet.
+
+- **Status:** "over" once spending passes the limit; "near" from 80% of it, or when ahead of pace; otherwise "under".
+- **Pace:** for the month in progress, the limit spread evenly over its days, today included. Spending counts as ahead once it is past that by more than 10% of the limit, so one shop on the 1st isn't flagged.
+- **Totals** add up the categories with a limit. Spending in the other categories, or in none, is shown as "Not budgeted".
+
+Logic: `src/domain/budgets` (it reads spending through the dashboard's port); storage: `src/data/budgets`; page: `src/features/budgets`.
+
 ### Loans
 
 Loans in the UK have their own category, Loans (not spending), with Money you lent, Paid back to you, Money you borrowed and Paying back a loan, so lending or repaying never shows as spending or income. Loans sent home through LemFi are a remittance purpose (International transfers › Loans).
