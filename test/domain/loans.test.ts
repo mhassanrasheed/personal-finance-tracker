@@ -274,6 +274,26 @@ describe("matchSplitwise", () => {
     ]);
   });
 
+  it("matches a transfer in pounds to rupees on Splitwise, and counts the rupees", () => {
+    const sent = (minor: number | null) => entry("Sam", "2030-01-01", "lent", 10000, { source: "remittance", received: { currency: "PKR", amountMinor: minor } });
+    const rupees = (amountMinor: number, type: LoanEntry["type"] = "lent") => shared("2030-01-02", type, amountMinor, { currency: "PKR" });
+    const [known] = matchSplitwise([sent(3_600_000), rupees(3_590_000)]);
+    expect(known).toMatchObject({ source: "remittance", currency: "PKR", amountMinor: 3_590_000, sent: { amountMinor: 10000, currency: "GBP" } });
+    expect(matchSplitwise([sent(null), rupees(3_600_000)])).toHaveLength(1);
+
+    for (const pair of [
+      [sent(3_600_000), rupees(3_700_000)],
+      [sent(null), rupees(9_000_000)],
+      [sent(null), rupees(3_600_000, "borrowed")],
+      [entry("Sam", "2030-01-01", "lent", 10000), rupees(3_600_000)],
+    ])
+      expect(matchSplitwise(pair)).toHaveLength(2);
+
+    // Paying back in rupees settles it.
+    const [p] = buildLedger([sent(null), rupees(3_600_000), shared("2030-03-01", "paid_back", 3_600_000, { currency: "PKR" })], [], []);
+    expect(p!.balances).toMatchObject([{ currency: "PKR", balanceMinor: 0 }]);
+  });
+
   it("matches only within a person, so it follows a merge", async () => {
     const repo = new MemoryLoans([entry("S EXAMPLE", "2030-01-03", "lent", 500), shared("2030-01-03", "lent", 500)]);
     const [a, b] = await loadLedger(repo);
@@ -285,5 +305,23 @@ describe("matchSplitwise", () => {
 
   it("reads what a Splitwise entry was", () => {
     expect([splitwiseType(1, false), splitwiseType(-1, false), splitwiseType(1, true), splitwiseType(-1, true)]).toEqual(["lent", "borrowed", "repaying", "paid_back"]);
+  });
+});
+
+describe("a transfer home that isn't linked to its bank payment", () => {
+  const sent = entry("Sam", "2030-01-03", "lent", 5000, { source: "remittance", account: null, unlinkedTotalMinor: 5099 });
+  const paid = (x: Partial<LoanEntry> = {}, amount = 5099) => entry("LemFi", "2030-01-01", "lent", amount, { toTransferService: true, ...x });
+
+  it("counts once, under the person, with the account it left from", () => {
+    for (const amount of [5099, 5000]) {
+      const people = buildLedger([sent, paid({ account: "Example" }, amount)], [], []);
+      expect(people.map((p) => [p.name, p.balances[0]!.balanceMinor, p.entries[0]!.account])).toEqual([["Sam", 5000, "Example"]]);
+    }
+  });
+
+  it("stays apart from payments straight to a person, other amounts, far dates and linked transfers", () => {
+    for (const other of [paid({ toTransferService: false }), paid({}, 5050), paid({ date: "2029-12-30" })]) expect(buildLedger([sent, other], [], [])).toHaveLength(2);
+    expect(buildLedger([{ ...sent, unlinkedTotalMinor: undefined }, paid()], [], [])).toHaveLength(2);
+    expect(buildLedger([sent, paid(), paid()], [], [])).toHaveLength(2);
   });
 });

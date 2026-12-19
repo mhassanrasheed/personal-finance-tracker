@@ -22,6 +22,12 @@ export interface LoanEntry {
   note: string | null;
   /** On Splitwise entries: all of it went between the two of you, so it may also be one of your bank payments. */
   mayBePayment?: boolean;
+  /** On bank payments: it went to a transfer service such as LemFi, not straight to a person. */
+  toTransferService?: boolean;
+  /** On transfers: the currency they received, and how much when it is known. */
+  received?: { currency: string; amountMinor: number | null };
+  /** On transfers not linked to a bank payment: what left your account, fee included. */
+  unlinkedTotalMinor?: number;
 }
 
 /** The category loans live under, and its children. */

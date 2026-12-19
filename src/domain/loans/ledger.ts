@@ -1,5 +1,6 @@
 import { balanceChange, type LoanEntry } from "./entry";
 import { type MatchedEntry, matchSplitwise } from "./match-splitwise";
+import { dropTransferPayments } from "./match-transfers";
 import { autoPersonId, NO_NAME, nameKey, readableName } from "./names";
 
 /** The currency the page leads with, and the one your bank accounts and hand-added entries are in. */
@@ -106,7 +107,7 @@ function toPerson(id: string, saved: SavedPerson | undefined, all: LoanEntry[]):
 export function buildLedger(entries: readonly LoanEntry[], people: readonly SavedPerson[], claimed: readonly ClaimedName[]): LoanPerson[] {
   const owner = ownerOf(people, claimed);
   const groups = new Map<string, LoanEntry[]>();
-  for (const e of entries) {
+  for (const e of dropTransferPayments(entries)) {
     const key = nameKey(e.name ?? "");
     const id = e.personId ?? owner(key) ?? autoPersonId(key);
     groups.set(id, [...(groups.get(id) ?? []), e]);

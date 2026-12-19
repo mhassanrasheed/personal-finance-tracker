@@ -39,6 +39,7 @@ function EntryRow({ entry: e, person, today }: { entry: LedgerEntry; person: str
         <p className="font-medium">{whatHappened(e)}</p>
         <p className="mt-0.5 hidden text-xs text-muted md:block">{sourceOf(e)}</p>
         {e.note && <p className="mt-0.5 text-xs break-words text-muted">{e.note}</p>}
+        {e.sent && <p className="mt-0.5 text-xs text-muted">You sent {formatMoney(e.sent.amountMinor, e.sent.currency)}</p>}
         {e.splitwise?.note && <p className="mt-0.5 text-xs break-words text-muted">On Splitwise: {e.splitwise.note}</p>}
       </div>
       <p className="order-2 text-right md:order-3">

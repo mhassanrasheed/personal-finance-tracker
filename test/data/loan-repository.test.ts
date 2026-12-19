@@ -72,6 +72,13 @@ describe("DrizzleLoanRepository (PGlite)", () => {
     await transfer({ status: "refunded" });
     expect(await summary()).toEqual([["Sam Example", 5000, 1]]);
 
+    // Added without its bank payment, which is still filed under Loans.
+    await payment("loans.lent", "2030-05-02", -3099, { counterparty: "LemFi", kind: "remittance" });
+    await transfer({ sentAt: new Date("2030-05-01T12:00:00Z"), sendAmountMinor: 3000 });
+    expect(await summary()).toEqual([["Sam Example", 8000, 2]]);
+    await db.delete(remittances).where(eq(remittances.sendAmountMinor, 3000));
+    await db.delete(transactions).where(eq(transactions.counterparty, "LemFi"));
+
     expect(await repo.setTransferType(r!.id, "repaying")).toBe(true);
     expect((await loadLedger(repo))[0]).toMatchObject({ balances: [{ repaidMinor: 5000, lentMinor: 0, balanceMinor: 5000 }] });
     expect(await repo.setTransferType(accountId, "repaying")).toBe(false);

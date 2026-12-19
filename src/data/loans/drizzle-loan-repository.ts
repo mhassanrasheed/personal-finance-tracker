@@ -25,6 +25,7 @@ export class DrizzleLoanRepository implements LoanRepository {
         name: sql<string>`coalesce(nullif(trim(${transactions.counterparty}), ''), ${merchants.displayName}, ${transactions.description})`,
         account: accounts.displayName,
         note: transactions.notes,
+        kind: transactions.kind,
       })
       .from(transactions)
       .innerJoin(accounts, eq(accounts.id, transactions.accountId))
@@ -45,12 +46,13 @@ export class DrizzleLoanRepository implements LoanRepository {
           ),
         ),
       );
-    return rows.map(({ slug, amountMinor, ...r }) => ({
+    return rows.map(({ slug, amountMinor, kind, ...r }) => ({
       ...r,
       source: "bank",
       type: bankLoanType(slug, amountMinor),
       amountMinor: Math.abs(amountMinor),
       personId: null,
+      toTransferService: kind === "remittance",
     }));
   }
 
@@ -62,6 +64,10 @@ export class DrizzleLoanRepository implements LoanRepository {
         // What reached them: the fee isn't part of the loan.
         amountMinor: remittances.sendAmountMinor,
         currency: remittances.sendCurrency,
+        feeMinor: remittances.feeMinor,
+        receivedMinor: remittances.receiveAmountMinor,
+        receivedCurrency: remittances.receiveCurrency,
+        fundingId: remittances.fundingTransactionId,
         repaying: remittances.loanRepaying,
         name: remittances.recipientName,
         account: accounts.displayName,
@@ -71,7 +77,14 @@ export class DrizzleLoanRepository implements LoanRepository {
       .leftJoin(transactions, eq(transactions.id, remittances.fundingTransactionId))
       .leftJoin(accounts, eq(accounts.id, transactions.accountId))
       .where(and(eq(remittances.purpose, "loan"), notInArray(remittances.status, ["failed", "refunded"])));
-    return rows.map(({ repaying, ...r }) => ({ ...r, source: "remittance", type: repaying ? "repaying" : "lent", personId: null }));
+    return rows.map(({ repaying, feeMinor, receivedMinor, receivedCurrency, fundingId, ...r }) => ({
+      ...r,
+      source: "remittance",
+      type: repaying ? "repaying" : "lent",
+      personId: null,
+      received: { currency: receivedCurrency, amountMinor: receivedMinor },
+      ...(fundingId === null && { unlinkedTotalMinor: r.amountMinor + feeMinor }),
+    }));
   }
 
   private async manualEntries(): Promise<LoanEntry[]> {

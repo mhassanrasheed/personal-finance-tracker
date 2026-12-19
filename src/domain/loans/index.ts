@@ -28,5 +28,7 @@ export {
   updateEntry,
 } from "./manage";
 export { autoPersonId, isAutoPersonId, nameKey, readableName } from "./names";
-export { MATCH_DAYS, type MatchedEntry, matchSplitwise } from "./match-splitwise";
+export { MATCH_DAYS } from "./match-days";
+export { type MatchedEntry, matchSplitwise } from "./match-splitwise";
+export { dropTransferPayments } from "./match-transfers";
 export type { LoanInput, LoanRepository } from "./repository";
