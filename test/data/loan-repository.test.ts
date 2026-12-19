@@ -6,6 +6,9 @@ import { DrizzleLoanRepository } from "../../src/data/loans";
 import { DrizzleReferenceDataRepository } from "../../src/data/repositories/drizzle-reference-data-repository";
 import { addEntry, loadLedger, mergePeople, renamePerson, separateName } from "../../src/domain/loans";
 import { seedReferenceData } from "../../src/domain/reference-data";
+import { importSplitwise, parseSplitwiseExport } from "../../src/domain/splitwise";
+import { DrizzleSplitwiseRepository } from "../../src/data/splitwise";
+import { splitwiseExpense, splitwiseFile } from "../helpers/splitwise";
 import { createTestDb } from "../helpers/db";
 
 describe("DrizzleLoanRepository (PGlite)", () => {
@@ -50,7 +53,7 @@ describe("DrizzleLoanRepository (PGlite)", () => {
       .insert(remittances)
       .values({ sentAt: new Date("2030-04-01T12:00:00Z"), sendAmountMinor: 5000, feeMinor: 99, recipientName: "Sam Example", purpose: "loan", source: "manual", ...x })
       .returning();
-  const summary = async () => (await loadLedger(repo)).map((p) => [p.name, p.balanceMinor, p.entries.length]);
+  const summary = async () => (await loadLedger(repo)).map((p) => [p.name, p.balances[0]!.balanceMinor, p.entries.length]);
 
   it("reads loan payments, leaving out other categories, reversed rows and replaced ones", async () => {
     const kept = await payment("loans.lent", "2030-01-01", -10000);
@@ -70,7 +73,7 @@ describe("DrizzleLoanRepository (PGlite)", () => {
     expect(await summary()).toEqual([["Sam Example", 5000, 1]]);
 
     expect(await repo.setTransferType(r!.id, "repaying")).toBe(true);
-    expect((await loadLedger(repo))[0]).toMatchObject({ repaidMinor: 5000, lentMinor: 0, balanceMinor: 5000 });
+    expect((await loadLedger(repo))[0]).toMatchObject({ balances: [{ repaidMinor: 5000, lentMinor: 0, balanceMinor: 5000 }] });
     expect(await repo.setTransferType(accountId, "repaying")).toBe(false);
   });
 
@@ -103,5 +106,28 @@ describe("DrizzleLoanRepository (PGlite)", () => {
     expect(await loadLedger(repo)).toEqual([]);
     await addEntry(repo, "kim", { type: "lent", date: "2030-03-01", amountMinor: 1, note: null });
     expect((await loadLedger(repo))[0]!.id).toBe(kim!.id);
+  });
+
+  it("adds Splitwise entries, and counts one that is also a bank payment once", async () => {
+    await payment("loans.lent", "2030-01-01", -10000, { counterparty: "Alex Example" });
+    const splitwise = new DrizzleSplitwiseRepository(db);
+    const loan = splitwiseExpense(1, { cost: "100.0", date: "2030-01-02T10:00:00Z" });
+    const taxi = splitwiseExpense(2, { cost: "30.0", owed: "15.0", date: "2030-01-05T10:00:00Z" });
+    const rupees = splitwiseExpense(3, { cost: "900.0", currency_code: "PKR", date: "2030-01-06T10:00:00Z" });
+    const load = (...e: object[]) => importSplitwise(splitwise, parseSplitwiseExport(splitwiseFile(e)));
+
+    expect(await load(loan, taxi, rupees)).toEqual({ added: 3, updated: 0, removed: 0, unchanged: 0, unreadable: 0 });
+    const [alex] = await loadLedger(repo);
+    expect(alex!.balances.map((b) => [b.currency, b.balanceMinor, b.splitwiseMinor])).toEqual([
+      ["GBP", 11500, 11500],
+      ["PKR", 90000, 90000],
+    ]);
+    expect(alex!.entries).toHaveLength(3);
+
+    expect(await load(loan, taxi, rupees)).toMatchObject({ added: 0, unchanged: 3 });
+    const later = "2030-02-01T00:00:00Z";
+    expect(await load({ ...loan, deleted_at: later, updated_at: later }, { ...taxi, ...splitwiseExpense(2, { cost: "40.0", owed: "20.0" }), updated_at: later })).toMatchObject({ removed: 1, updated: 1 });
+    // The bank payment stays when its Splitwise entry goes.
+    expect((await loadLedger(repo))[0]!.balances[0]!.balanceMinor).toBe(12000);
   });
 });

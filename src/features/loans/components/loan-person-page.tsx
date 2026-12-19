@@ -5,7 +5,7 @@ import { Card, formatMoney, LeadFigure, Notice, PageHeader, SideFigure, SideFigu
 import { todayUk } from "@/domain/importing";
 import { canSeparate } from "@/domain/loans";
 import { loadLoanPerson } from "../server/queries";
-import { formatDate } from "./format";
+import { formatDate, standing } from "./format";
 import { LoanEntryForm } from "./loan-entry-form";
 import { PersonLedger } from "./person-ledger";
 import { PersonNames } from "./person-names";
@@ -15,10 +15,13 @@ export async function LoanPersonPage({ id }: { id: string }) {
   const loaded = await loadLoanPerson(id);
   // Their last entry was deleted or moved to someone else.
   if (!loaded) redirect("/loans");
-  const { person: p, others } = loaded;
+  const { person: p, others: everyoneElse } = loaded;
   // The name was saved or merged since: go to the person's address.
   if (p.id !== id) redirect(`/loans/${p.id}`);
   const today = todayUk();
+  // Lead with what is outstanding, pounds first.
+  const b = p.balances.find((x) => x.balanceMinor !== 0) ?? p.balances[0]!;
+  const others = p.balances.filter((x) => x !== b && x.balanceMinor !== 0);
 
   return (
     <>
@@ -29,24 +32,38 @@ export async function LoanPersonPage({ id }: { id: string }) {
 
       <Card className="sm:p-6">
         <div className="flex flex-wrap items-start justify-between gap-x-12 gap-y-6">
-          <LeadFigure label={p.balanceMinor > 0 ? "They owe you" : p.balanceMinor < 0 ? "You owe them" : "Settled"} minor={Math.abs(p.balanceMinor)} />
+          <LeadFigure label={b.balanceMinor > 0 ? "They owe you" : b.balanceMinor < 0 ? "You owe them" : "Settled"} minor={Math.abs(b.balanceMinor)} currency={b.currency}>
+            {others.map((o) => (
+              <p key={o.currency} className="mt-2 text-sm text-muted">
+                In {o.currency}, {standing(o.balanceMinor, o.currency)}
+              </p>
+            ))}
+            {/* Only worth saying when something other than Splitwise changes the balance. */}
+            {p.balances
+              .filter((x) => x.splitwiseMinor !== null && x.splitwiseMinor !== x.balanceMinor)
+              .map((x) => (
+                <p key={x.currency} className="mt-2 text-sm text-muted">
+                  On Splitwise alone, {standing(x.splitwiseMinor!, x.currency)}
+                </p>
+              ))}
+          </LeadFigure>
           <SideFigures>
-            {(p.lentMinor > 0 || p.paidBackMinor > 0) && (
+            {(b.lentMinor > 0 || b.paidBackMinor > 0) && (
               <>
-                <SideFigure label="You lent" value={formatMoney(p.lentMinor)} />
-                <SideFigure label="They paid back" value={formatMoney(p.paidBackMinor)} />
+                <SideFigure label="You lent" value={formatMoney(b.lentMinor, b.currency)} />
+                <SideFigure label="They paid back" value={formatMoney(b.paidBackMinor, b.currency)} />
               </>
             )}
-            {(p.borrowedMinor > 0 || p.repaidMinor > 0) && (
+            {(b.borrowedMinor > 0 || b.repaidMinor > 0) && (
               <>
-                <SideFigure label="You borrowed" value={formatMoney(p.borrowedMinor)} />
-                <SideFigure label="You paid back" value={formatMoney(p.repaidMinor)} />
+                <SideFigure label="You borrowed" value={formatMoney(b.borrowedMinor, b.currency)} />
+                <SideFigure label="You paid back" value={formatMoney(b.repaidMinor, b.currency)} />
               </>
             )}
           </SideFigures>
         </div>
       </Card>
-      {p.overpaid && (
+      {p.balances.some((x) => x.overpaid) && (
         <Notice tone="warning" className="mt-4">
           They paid back more than is recorded as lent. If you lent it in cash or before these records start, add that below.
         </Notice>
@@ -58,7 +75,7 @@ export async function LoanPersonPage({ id }: { id: string }) {
           <h2 className="mb-4 text-sm font-medium">Add an entry by hand</h2>
           <LoanEntryForm person={p.name} today={today} />
         </Card>
-        <PersonNames id={p.id} name={p.name} names={p.names.map((n) => ({ ...n, separable: canSeparate(p, n.key) }))} others={others} />
+        <PersonNames id={p.id} name={p.name} names={p.names.map((n) => ({ ...n, separable: canSeparate(p, n.key) }))} others={everyoneElse} />
       </div>
     </>
   );

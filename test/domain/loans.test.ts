@@ -13,6 +13,7 @@ import {
   LoanInputError,
   type LoanInput,
   type LoanRepository,
+  matchSplitwise,
   mergePeople,
   nameKey,
   parseLoanInput,
@@ -21,6 +22,7 @@ import {
   renamePerson,
   type SavedPerson,
   separateName,
+  splitwiseType,
   summariseLoans,
   updateEntry,
 } from "../../src/domain/loans";
@@ -32,6 +34,7 @@ const entry = (name: string | null, date: string, type: LoanEntry["type"], amoun
   date,
   type,
   amountMinor,
+  currency: "GBP",
   name,
   personId: null,
   account: "Current",
@@ -110,7 +113,10 @@ describe("buildLedger", () => {
       [],
       [],
     );
-    expect(p).toMatchObject({ name: "Alex Example", saved: false, lentMinor: 10500, paidBackMinor: 4000, balanceMinor: 6500, lastDate: "2030-03-01", overpaid: false });
+    expect(p).toMatchObject({ name: "Alex Example", saved: false, lastDate: "2030-03-01" });
+    expect(p!.balances).toEqual([
+      { currency: "GBP", lentMinor: 10500, paidBackMinor: 4000, borrowedMinor: 0, repaidMinor: 0, balanceMinor: 6500, overpaid: false, splitwiseMinor: null },
+    ]);
     expect(p!.entries.map((e) => e.balanceMinor)).toEqual([6500, 6000, 10000]);
   });
 
@@ -127,14 +133,12 @@ describe("buildLedger", () => {
       [],
       [],
     );
-    expect(people.map((p) => [p.name, p.balanceMinor, p.overpaid])).toEqual([
-      ["Lee", 15000, false],
+    const { home, others, settled } = summariseLoans(people);
+    expect([home.owedToYou.minor, home.youOwe.minor, home.netMinor, settled.map((p) => p.name), others]).toEqual([15000, 10000, 5000, ["Jo"], []]);
+    expect(home.youOwe.people.map((l) => [l.person.name, l.balance.balanceMinor, l.balance.overpaid])).toEqual([
       ["Sam", -7000, false],
       ["Kim", -3000, true],
-      ["Jo", 0, false],
     ]);
-    const s = summariseLoans(people);
-    expect([s.owedToYou.minor, s.youOwe.minor, s.netMinor, s.settled.map((p) => p.name)]).toEqual([15000, 10000, 5000, ["Jo"]]);
   });
 
   it("keeps entries with no name together", () => {
@@ -143,10 +147,26 @@ describe("buildLedger", () => {
 
   it("puts entries under years with each year's closing balance", () => {
     const [p] = buildLedger([entry("A", "2029-05-01", "lent", 100), entry("A", "2029-06-01", "lent", 50), entry("A", "2030-01-01", "paid_back", 30)], [], []);
-    expect(groupByYear(p!.entries).map((y) => [y.year, y.closingMinor, y.entries.length])).toEqual([
-      ["2030", 120, 1],
-      ["2029", 150, 2],
+    expect(groupByYear(p!.entries).map((y) => [y.year, y.closing, y.entries.length])).toEqual([
+      ["2030", [{ currency: "GBP", minor: 120 }], 1],
+      ["2029", [{ currency: "GBP", minor: 150 }], 2],
     ]);
+  });
+
+  it("keeps a balance per currency and never adds them up", () => {
+    const people = buildLedger(
+      [entry("A", "2029-01-01", "borrowed", 90000, { currency: "PKR" }), entry("A", "2030-01-01", "lent", 100), entry("A", "2030-02-01", "repaying", 40000, { currency: "PKR" })],
+      [],
+      [],
+    );
+    expect(people[0]!.balances.map((b) => [b.currency, b.balanceMinor])).toEqual([
+      ["GBP", 100],
+      ["PKR", -50000],
+    ]);
+    expect(people[0]!.entries.map((e) => e.balanceMinor)).toEqual([-50000, 100, -90000]);
+    expect(groupByYear(people[0]!.entries)[0]!.closing).toHaveLength(2);
+    const s = summariseLoans(people);
+    expect([s.home.netMinor, s.others.map((o) => [o.currency, o.netMinor]), s.settled.length]).toEqual([100, [["PKR", -50000]], 0]);
   });
 });
 
@@ -176,7 +196,8 @@ describe("people", () => {
     const id = await mergePeople(repo, from.id, into.id);
     repo.rows.push(entry("A EXAMPLE", "2030-03-01", "paid_back", 100));
     const merged = await find("Alex Example");
-    expect(merged).toMatchObject({ id, balanceMinor: 500, saved: true });
+    expect(merged).toMatchObject({ id, saved: true });
+    expect(merged.balances[0]!.balanceMinor).toBe(500);
     expect(merged.names).toHaveLength(2);
     // Old addresses still lead to the person.
     expect((await findPerson(repo, from.id))?.id).toBe(id);
@@ -184,8 +205,8 @@ describe("people", () => {
     expect(canSeparate(merged, "alex example")).toBe(false);
     await expect(separateName(repo, id, "alex example")).rejects.toThrow(LoanInputError);
     await separateName(repo, id, "a example");
-    expect((await find("Alex Example")).balanceMinor).toBe(1000);
-    expect((await find("A Example")).balanceMinor).toBe(-500);
+    expect((await find("Alex Example")).balances[0]!.balanceMinor).toBe(1000);
+    expect((await find("A Example")).balances[0]!.balanceMinor).toBe(-500);
   });
 
   it("refuses to merge someone with themselves or someone gone", async () => {
@@ -197,27 +218,72 @@ describe("people", () => {
   it("renames without losing payments, and not to a name already taken", async () => {
     const id = await renamePerson(repo, (await find("Sam")).id, "Samira");
     expect(await renamePerson(repo, id, "Sammy")).toBe(id);
-    expect(await find("Sammy")).toMatchObject({ id, balanceMinor: 50 });
+    expect(await find("Sammy")).toMatchObject({ id, balances: [{ balanceMinor: 50 }] });
     await expect(renamePerson(repo, id, "alex EXAMPLE")).rejects.toThrow(/Merge/);
   });
 
   it("adds an entry to the person a name means, or to someone new", async () => {
     await addEntry(repo, "alex example", input);
-    expect((await find("Alex Example")).balanceMinor).toBe(1700);
+    expect((await find("Alex Example")).balances[0]!.balanceMinor).toBe(1700);
     await addEntry(repo, "New Person", input);
     await addEntry(repo, "new person", input);
-    expect((await find("New Person")).balanceMinor).toBe(1400);
+    expect((await find("New Person")).balances[0]!.balanceMinor).toBe(1400);
     // A bank payment with that name joins them.
     repo.rows.push(entry("NEW PERSON", "2030-06-01", "paid_back", 400));
-    expect((await find("New Person")).balanceMinor).toBe(1000);
+    expect((await find("New Person")).balances[0]!.balanceMinor).toBe(1000);
   });
 
   it("moves an edited entry to another person", async () => {
     await addEntry(repo, "New Person", input);
     const id = (await find("New Person")).entries[0]!.id;
     await updateEntry(repo, id, "Sam", { ...input, amountMinor: 25 });
-    expect((await find("Sam")).balanceMinor).toBe(75);
+    expect((await find("Sam")).balances[0]!.balanceMinor).toBe(75);
     expect(await find("New Person")).toBeUndefined();
     await expect(updateEntry(repo, "gone", "Sam", input)).rejects.toThrow(LoanInputError);
+  });
+});
+
+describe("matchSplitwise", () => {
+  const shared = (date: string, type: LoanEntry["type"], amountMinor: number, x: Partial<LoanEntry> = {}) =>
+    entry("Sam", date, type, amountMinor, { source: "splitwise", account: null, note: "Example", mayBePayment: true, ...x });
+  const left = (...entries: LoanEntry[]) => matchSplitwise(entries).map((e) => [e.source, e.type, e.date, e.splitwise !== null]);
+
+  it("counts a settle-up that is also a bank payment once, with Splitwise saying what it was", () => {
+    expect(left(entry("Sam", "2030-01-04", "lent", 500), shared("2030-01-01", "repaying", 500))).toEqual([["bank", "repaying", "2030-01-04", true]]);
+    expect(left(entry("Sam", "2030-01-01", "paid_back", 500), shared("2030-01-02", "paid_back", 500))).toEqual([["bank", "paid_back", "2030-01-01", true]]);
+  });
+
+  it("leaves apart other amounts, directions, currencies, far dates and shares of something bigger", () => {
+    const bank = entry("Sam", "2030-01-05", "lent", 500);
+    for (const other of [
+      shared("2030-01-05", "lent", 501),
+      shared("2030-01-05", "borrowed", 500),
+      shared("2030-01-05", "lent", 500, { currency: "PKR" }),
+      shared("2030-01-01", "lent", 500),
+      shared("2030-01-05", "lent", 500, { mayBePayment: false }),
+    ])
+      expect(matchSplitwise([bank, other])).toHaveLength(2);
+    expect(matchSplitwise([entry("Sam", "2030-01-05", "lent", 500, { source: "manual" }), shared("2030-01-05", "lent", 500)])).toHaveLength(2);
+  });
+
+  it("pairs each entry once, closest dates first", () => {
+    const out = matchSplitwise([entry("Sam", "2030-01-03", "lent", 500), shared("2030-01-01", "lent", 500), shared("2030-01-03", "lent", 500, { note: "Near" })]);
+    expect(out.map((e) => [e.source, e.date, e.splitwise?.note])).toEqual([
+      ["bank", "2030-01-03", "Near"],
+      ["splitwise", "2030-01-01", undefined],
+    ]);
+  });
+
+  it("matches only within a person, so it follows a merge", async () => {
+    const repo = new MemoryLoans([entry("S EXAMPLE", "2030-01-03", "lent", 500), shared("2030-01-03", "lent", 500)]);
+    const [a, b] = await loadLedger(repo);
+    await mergePeople(repo, a!.id, b!.id);
+    const [sam] = await loadLedger(repo);
+    expect(sam!.balances[0]).toMatchObject({ balanceMinor: 500, splitwiseMinor: 500 });
+    expect(sam!.names).toHaveLength(2);
+  });
+
+  it("reads what a Splitwise entry was", () => {
+    expect([splitwiseType(1, false), splitwiseType(-1, false), splitwiseType(1, true), splitwiseType(-1, true)]).toEqual(["lent", "borrowed", "repaying", "paid_back"]);
   });
 });

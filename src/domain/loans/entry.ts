@@ -1,8 +1,8 @@
 import type { LoanType } from "../model/values";
 
-export type LoanSource = "bank" | "remittance" | "manual";
+export type LoanSource = "bank" | "remittance" | "manual" | "splitwise";
 
-/** One loan payment: from a bank account, a transfer home, or added by hand. */
+/** One loan payment: from a bank account, a transfer home, Splitwise, or added by hand. */
 export interface LoanEntry {
   /** Unique within its source. */
   id: string;
@@ -12,12 +12,16 @@ export interface LoanEntry {
   type: LoanType;
   /** Always positive; `type` says which way it went. */
   amountMinor: number;
+  /** ISO 4217. Each currency has its own balance; nothing is converted. */
+  currency: string;
   /** The other person's name as the bank, the transfer or you gave it; null when there is none. */
   name: string | null;
   /** Set on entries added by hand, which belong to a person rather than a name. */
   personId: string | null;
   account: string | null;
   note: string | null;
+  /** On Splitwise entries: all of it went between the two of you, so it may also be one of your bank payments. */
+  mayBePayment?: boolean;
 }
 
 /** The category loans live under, and its children. */
@@ -39,3 +43,9 @@ export const isMoneyOut = (type: LoanType) => type === "lent" || type === "repay
 
 /** How an entry changes the balance, where above zero means they owe you. */
 export const balanceChange = (e: Pick<LoanEntry, "type" | "amountMinor">) => (isMoneyOut(e.type) ? e.amountMinor : -e.amountMinor);
+
+/** What a Splitwise entry was. Above zero, it raised what they owe you. */
+export function splitwiseType(amountMinor: number, isPayment: boolean): LoanType {
+  if (isPayment) return amountMinor > 0 ? "repaying" : "paid_back";
+  return amountMinor > 0 ? "lent" : "borrowed";
+}

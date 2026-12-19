@@ -1,8 +1,8 @@
 import { and, eq, isNull, like, ne, notExists, notInArray, or, sql } from "drizzle-orm";
 import { APP_TIME_ZONE } from "@/domain/importing";
-import { bankLoanType, type ClaimedName, LOAN_CATEGORY, type LoanEntry, type LoanInput, type LoanRepository, type SavedPerson } from "@/domain/loans";
+import { bankLoanType, HOME_CURRENCY, type ClaimedName, LOAN_CATEGORY, type LoanEntry, type LoanInput, type LoanRepository, type SavedPerson, splitwiseType } from "@/domain/loans";
 import type { Database } from "../db/client";
-import { accounts, categories, loanEntries, loanPeople, loanPersonNames, merchants, remittances, transactions } from "../db/schema";
+import { accounts, categories, loanEntries, loanPeople, loanPersonNames, merchants, remittances, splitwiseShares, transactions } from "../db/schema";
 
 const entryValues = (personId: string, i: LoanInput) => ({ personId, type: i.type, entryDate: i.date, amountMinor: i.amountMinor, note: i.note });
 
@@ -10,8 +10,8 @@ export class DrizzleLoanRepository implements LoanRepository {
   constructor(private readonly db: Database) {}
 
   async entries(): Promise<LoanEntry[]> {
-    const [bank, transfers, manual] = await Promise.all([this.bankEntries(), this.transferEntries(), this.manualEntries()]);
-    return [...bank, ...transfers, ...manual];
+    const all = await Promise.all([this.bankEntries(), this.transferEntries(), this.manualEntries(), this.splitwiseEntries()]);
+    return all.flat();
   }
 
   private async bankEntries(): Promise<LoanEntry[]> {
@@ -20,6 +20,7 @@ export class DrizzleLoanRepository implements LoanRepository {
         id: transactions.id,
         date: transactions.localDate,
         amountMinor: transactions.amountMinor,
+        currency: transactions.currency,
         slug: categories.slug,
         name: sql<string>`coalesce(nullif(trim(${transactions.counterparty}), ''), ${merchants.displayName}, ${transactions.description})`,
         account: accounts.displayName,
@@ -32,7 +33,7 @@ export class DrizzleLoanRepository implements LoanRepository {
       .where(
         and(
           or(eq(categories.slug, LOAN_CATEGORY), like(categories.slug, `${LOAN_CATEGORY}.%`)),
-          eq(transactions.currency, "GBP"),
+          eq(transactions.currency, HOME_CURRENCY),
           isNull(transactions.supersededById),
           ne(transactions.status, "reversed"),
           // A loan sent home is counted once, from the transfer, which knows who it went to.
@@ -60,6 +61,7 @@ export class DrizzleLoanRepository implements LoanRepository {
         date: sql<string>`to_char(${remittances.sentAt} at time zone ${APP_TIME_ZONE}, 'YYYY-MM-DD')`,
         // What reached them: the fee isn't part of the loan.
         amountMinor: remittances.sendAmountMinor,
+        currency: remittances.sendCurrency,
         repaying: remittances.loanRepaying,
         name: remittances.recipientName,
         account: accounts.displayName,
@@ -83,7 +85,24 @@ export class DrizzleLoanRepository implements LoanRepository {
         note: loanEntries.note,
       })
       .from(loanEntries);
-    return rows.map((r) => ({ ...r, source: "manual", name: null, account: null }));
+    return rows.map((r) => ({ ...r, source: "manual", currency: HOME_CURRENCY, name: null, account: null }));
+  }
+
+  private async splitwiseEntries(): Promise<LoanEntry[]> {
+    const rows = await this.db.select().from(splitwiseShares);
+    return rows.map((r) => ({
+      id: `${r.expenseId}-${r.friendId}`,
+      source: "splitwise",
+      date: r.date,
+      type: splitwiseType(r.amountMinor, r.isPayment),
+      amountMinor: Math.abs(r.amountMinor),
+      currency: r.currency,
+      name: r.friendName,
+      personId: null,
+      account: null,
+      note: r.description || null,
+      mayBePayment: r.wholeCost,
+    }));
   }
 
   people(): Promise<SavedPerson[]> {

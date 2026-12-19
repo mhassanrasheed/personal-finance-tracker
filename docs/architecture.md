@@ -239,13 +239,22 @@ Logic: `src/domain/budgets` (it reads spending through the dashboard's port); st
 
 Loans in the UK have their own category, Loans (not spending), with Money you lent, Paid back to you, Money you borrowed and Paying back a loan, so lending or repaying never shows as spending or income. Loans sent home through LemFi are a remittance purpose (International transfers › Loans).
 
-**Ledger (built):** `/loans` shows what you are owed less what you owe, then each person; `/loans/<person>` shows their entries with a running balance. Entries come from three places and are worked out on each visit, not copied:
+**Ledger (built):** `/loans` shows what you are owed less what you owe, then each person; `/loans/<person>` shows their entries with a running balance. Entries come from four places and are worked out on each visit:
 
 - **Bank payments** filed under Loans or its children (pounds only; reversed and replaced rows left out). The direction of the money decides whether it was given or paid back; the category only says whose loan it is (Money you borrowed and Paying back a loan are yours, the rest theirs). One rule often files everything to and from a person under one category, so the category alone can't be trusted for this.
 - **Transfers home** with the purpose Loans, without the fee, unless they failed or were refunded. They count as lending unless marked "You paid them back" on the person's page (`remittances.loan_repaying`). The bank payment behind one is not counted again. A LemFi payment still waiting for its details is not in the ledger yet.
 - **Entries added by hand** (`loan_entries`), for cash or lending from before the records start. These can be edited and deleted.
+- **Splitwise** (`splitwise_shares`), from a JSON export of all your expenses; see below.
 
 **People:** an entry belongs to the name on it: the transfer's recipient, or the payment's counterparty, else its merchant name or description. Names are compared without case, accents, punctuation or extra spaces (`nameKey`). A person is only stored (`loan_people`) once you rename or merge them or add an entry by hand; `loan_person_names` then says which names are theirs, later payments included. Until then their address is a hash of the name, so names don't appear in URLs, and it keeps working after they are saved. Merging can be undone name by name with Separate; hand-added entries stay with the merged person.
+
+**Currencies:** each currency has its own balance and nothing is converted. The page leads with pounds and lists the others under their own headings.
+
+**Splitwise:** upload the export on the Loans page or run `npm run import:splitwise -- file.json`. The file is the JSON Splitwise's API gives (`current_user_id`, `friends`, `expenses`). Each expense is reduced to what it means between you and each friend, using its repayments; emails, pictures and what others owe each other are not stored. Rows are keyed on Splitwise's expense and friend ids: importing again changes nothing, edits are updated, deleted expenses are removed, and an older file never undoes a newer edit. An expense missing from a file is left as it was, since only a deletion mark counts. Dates are UK days. Entries can't be edited in the app; change them on Splitwise and import again.
+
+**Counted once:** money that is both a payment (bank, or transfer home) and on Splitwise counts once when it is the same person, amount, direction and currency within 3 days. This covers settle-ups and expenses one of you owes in full, which is how a loan is written down there. The payment stays, marked as matched, and takes Splitwise's word for whether it was lending or paying back. Matching runs after names are resolved, so it only works once a person's bank and Splitwise names are merged. Logic: `src/domain/loans/match-splitwise.ts`.
+
+Splitwise doesn't change spending or the Overview. Migration 0008 adds its table. Reading the file: `src/domain/splitwise`; storage: `src/data/splitwise`.
 
 Someone who paid back more than is recorded as lent counts as money you owe, with a notice that earlier lending may be missing. Migration 0007 adds the tables. Logic: `src/domain/loans`; storage: `src/data/loans`; pages: `src/features/loans`.
 

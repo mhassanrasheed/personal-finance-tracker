@@ -54,7 +54,7 @@ function NameList({ id, names }: { id: string; names: { key: string; name: strin
   const [state, action, pending] = useActionState<LoanFormState, FormData>(separateLoanName, null);
   return (
     <div className="mt-5 border-t border-line pt-4 text-sm">
-      <h3 className="text-secondary">Names on their payments</h3>
+      <h3 className="text-secondary">Names on their entries</h3>
       <ul className="mt-1">
         {names.map((n) => (
           <li key={n.key} className="flex min-h-9 items-center justify-between gap-4">
@@ -91,7 +91,7 @@ export function PersonNames({
   return (
     <Card>
       <h2 className="text-sm font-medium">Name</h2>
-      <p className="mt-1 mb-4 max-w-2xl text-sm text-muted">Changes apply to every payment with these names, later ones too.</p>
+      <p className="mt-1 mb-4 max-w-2xl text-sm text-muted">Changes apply to everything with these names, later ones too.</p>
       <div className="grid gap-4 md:grid-cols-2 md:gap-8">
         <RenameForm id={id} name={name} />
         {others.length > 0 && <MergeForm id={id} others={others} />}

@@ -12,7 +12,7 @@ export interface LoanInput {
 
 /** Port: storage for loans. Implemented in src/data/loans. */
 export interface LoanRepository {
-  /** Bank payments filed under Loans, transfers home marked as a loan, and entries added by hand. */
+  /** Bank payments filed under Loans, transfers home marked as a loan, what Splitwise says, and entries added by hand. */
   entries(): Promise<LoanEntry[]>;
   people(): Promise<SavedPerson[]>;
   claimedNames(): Promise<ClaimedName[]>;

@@ -1,11 +1,11 @@
 import { formatMoney } from "./money";
 
 /** The one big number a page leads with. Children say what it compares to. */
-export function LeadFigure({ label, minor, children }: { label: string; minor: number; children?: React.ReactNode }) {
+export function LeadFigure({ label, minor, currency, children }: { label: string; minor: number; currency?: string; children?: React.ReactNode }) {
   return (
     <div>
       <p className="text-sm text-secondary">{label}</p>
-      <p className="mt-1 text-5xl leading-none font-medium tracking-tight">{formatMoney(minor)}</p>
+      <p className="mt-1 text-5xl leading-none font-medium tracking-tight">{formatMoney(minor, currency)}</p>
       {children}
     </div>
   );

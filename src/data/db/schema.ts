@@ -506,6 +506,27 @@ export const loanEntries = pgTable(
   (t) => [index("loan_entries_person_idx").on(t.personId), check("loan_entries_amount_positive", sql`${t.amountMinor} > 0`)],
 );
 
+/** What each Splitwise expense or settle-up means between you and one friend, by Splitwise's own ids. */
+export const splitwiseShares = pgTable(
+  "splitwise_shares",
+  {
+    expenseId: bigint("expense_id", { mode: "number" }).notNull(),
+    friendId: bigint("friend_id", { mode: "number" }).notNull(),
+    friendName: text("friend_name").notNull(),
+    date: date("entry_date").notNull(),
+    /** Above zero, it raised what they owe you. In the expense's own currency, never converted. */
+    amountMinor: bigint("amount_minor", { mode: "number" }).notNull(),
+    currency: char("currency", { length: 3 }).notNull(),
+    description: text("description").notNull(),
+    isPayment: boolean("is_payment").notNull(),
+    wholeCost: boolean("whole_cost").notNull(),
+    /** When it was last edited on Splitwise, so an older file doesn't undo a newer edit. */
+    splitwiseUpdatedAt: timestamp("splitwise_updated_at", { withTimezone: true }).notNull(),
+    ...timestamps,
+  },
+  (t) => [primaryKey({ columns: [t.expenseId, t.friendId] }), check("splitwise_shares_amount_nonzero", sql`${t.amountMinor} <> 0`)],
+);
+
 export const budgets = pgTable(
   "budgets",
   {

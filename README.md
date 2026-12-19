@@ -31,6 +31,7 @@ npm run dev                   # open http://localhost:3000 and create your passk
 | `npm run db:seed` | Add the supported banks and default categories (safe to re-run; keeps your edits) |
 | `npm run db:setup` | `db:migrate` then `db:seed` |
 | `npm run import -- file.csv` | Import a Monzo, Starling, Barclays or Amex CSV export (safe to re-run) |
+| `npm run import:splitwise -- file.json` | Bring a Splitwise JSON export into the loans ledger (safe to re-run) |
 | `npm run classify` | Give new transactions a type (purchase, transfer, repayment...), pair transfers between your accounts, and categorise them; `-- --redo` re-runs everything not set by hand |
 | `npm run sync:due` | Sync every connected bank that is due, then exit (the app also does this by itself) |
 

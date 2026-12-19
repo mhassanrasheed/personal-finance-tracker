@@ -2,9 +2,10 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { DrizzleLoanRepository, getDb } from "@/data";
-import { todayUk } from "@/domain/importing";
+import { DrizzleLoanRepository, DrizzleSplitwiseRepository, getDb } from "@/data";
+import { MAX_IMPORT_BYTES, todayUk } from "@/domain/importing";
 import { addEntry, LoanInputError, type LoanRepository, mergePeople, parseLoanInput, parsePersonName, renamePerson, separateName, updateEntry } from "@/domain/loans";
+import { importSplitwise, parseSplitwiseExport, SplitwiseFileError } from "@/domain/splitwise";
 import { requireSession } from "@/features/auth";
 
 export type LoanFormState = { ok: true; message: string } | { ok: false; error: string } | null;
@@ -89,4 +90,23 @@ export async function separateLoanName(_prev: LoanFormState, form: FormData): Pr
     await separateName(repo, text(form, "id"), text(form, "key"));
     return "Separated.";
   });
+}
+
+/** Reads a Splitwise export into the ledger. Says how many entries changed, never what they were. */
+export async function importSplitwiseFile(_prev: LoanFormState, form: FormData): Promise<LoanFormState> {
+  await requireSession();
+  const file = form.get("file");
+  if (!(file instanceof File) || file.size === 0) return { ok: false, error: "Choose the Splitwise export (JSON)." };
+  if (!/\.json$/i.test(file.name)) return { ok: false, error: "Choose the JSON export. Splitwise's spreadsheets can't be read." };
+  if (file.size > MAX_IMPORT_BYTES) return { ok: false, error: "That file is over 5 MB." };
+  try {
+    const r = await importSplitwise(new DrizzleSplitwiseRepository(getDb()), parseSplitwiseExport(await file.text()));
+    revalidatePath("/loans", "layout");
+    const parts = [`${r.added} added`, r.updated && `${r.updated} changed`, r.removed && `${r.removed} removed`, r.unchanged && `${r.unchanged} already here`, r.unreadable && `${r.unreadable} couldn't be read`];
+    return { ok: true, message: `Imported: ${parts.filter(Boolean).join(", ")}.` };
+  } catch (e) {
+    if (e instanceof SplitwiseFileError) return { ok: false, error: e.message };
+    console.error("Splitwise import failed:", e instanceof Error ? e.name : "unknown error");
+    return { ok: false, error: "The import failed. Nothing was saved. Please try again." };
+  }
 }
