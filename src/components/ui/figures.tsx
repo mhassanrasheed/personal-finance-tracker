@@ -13,7 +13,7 @@ export function LeadFigure({ label, minor, children }: { label: string; minor: n
 
 /** Holds the smaller figures beside the lead one: under it, behind a rule, on a phone. */
 export function SideFigures({ children }: { children: React.ReactNode }) {
-  return <dl className="grid w-full grid-cols-2 gap-x-8 border-t border-line pt-4 sm:w-auto sm:border-t-0 sm:pt-0">{children}</dl>;
+  return <dl className="grid w-full grid-cols-2 gap-x-8 gap-y-4 border-t border-line pt-4 sm:w-auto sm:border-t-0 sm:pt-0">{children}</dl>;
 }
 
 export function SideFigure({ label, value, children }: { label: string; value: string; children?: React.ReactNode }) {

@@ -101,6 +101,10 @@ export const LINK_TYPES = [
 export type LinkType = (typeof LINK_TYPES)[number];
 
 /** What a transfer home was for. "other" also covers transfers not sorted yet. */
+/** What a loan payment was: you lent, they paid you back, you borrowed, or you paid them back. */
+export const LOAN_TYPES = ["lent", "paid_back", "borrowed", "repaying"] as const;
+export type LoanType = (typeof LOAN_TYPES)[number];
+
 export const REMITTANCE_PURPOSES = ["home", "investment", "friends", "loan", "gift", "charity", "other"] as const;
 export type RemittancePurpose = (typeof REMITTANCE_PURPOSES)[number];
 

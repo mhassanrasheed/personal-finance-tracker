@@ -40,6 +40,7 @@ import {
   INSTITUTION_KINDS,
   INTEGRATIONS,
   LINK_TYPES,
+  LOAN_TYPES,
   PAYMENT_METHODS,
   REMITTANCE_PURPOSES,
   REMITTANCE_STATUSES,
@@ -60,6 +61,8 @@ export const institutionKindEnum = pgEnum("institution_kind", INSTITUTION_KINDS)
 export const connectionStatusEnum = pgEnum("connection_status", CONNECTION_STATUSES);
 
 export const accountTypeEnum = pgEnum("account_type", ACCOUNT_TYPES);
+
+export const loanTypeEnum = pgEnum("loan_type", LOAN_TYPES);
 
 export const txStatusEnum = pgEnum("tx_status", TX_STATUSES);
 
@@ -453,6 +456,8 @@ export const remittances = pgTable("remittances", {
   fxRate: numeric("fx_rate", { precision: 14, scale: 6 }),
   recipientName: text("recipient_name"),
   purpose: remittancePurposeEnum("purpose").notNull().default("home"),
+  /** For purpose "loan": true when you were paying someone back rather than lending. */
+  loanRepaying: boolean("loan_repaying").notNull().default(false),
   status: remittanceStatusEnum("status").notNull().default("completed"),
   source: text("source").notNull(), // "manual" | "lemfi_statement"
   notes: text("notes"),
@@ -462,6 +467,44 @@ export const remittances = pgTable("remittances", {
 // ---------------------------------------------------------------------------
 // Budgets and recurring payments (Phase 4, defined now so the model is stable)
 // ---------------------------------------------------------------------------
+
+/** People you lend to or borrow from, once you have named, merged or added one by hand. */
+export const loanPeople = pgTable("loan_people", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  name: text("name").notNull(),
+  ...timestamps,
+});
+
+/** Which person a name found on payments belongs to. Names not listed here stand for themselves. */
+export const loanPersonNames = pgTable(
+  "loan_person_names",
+  {
+    /** The name in lower case without punctuation (see nameKey in domain/loans). */
+    nameKey: text("name_key").primaryKey(),
+    personId: uuid("person_id")
+      .notNull()
+      .references(() => loanPeople.id, { onDelete: "cascade" }),
+    ...timestamps,
+  },
+  (t) => [index("loan_person_names_person_idx").on(t.personId)],
+);
+
+/** Loan entries added by hand, e.g. cash. Bank payments and transfers home are read from their own tables. */
+export const loanEntries = pgTable(
+  "loan_entries",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    personId: uuid("person_id")
+      .notNull()
+      .references(() => loanPeople.id),
+    type: loanTypeEnum("type").notNull(),
+    entryDate: date("entry_date").notNull(),
+    amountMinor: bigint("amount_minor", { mode: "number" }).notNull(), // GBP pence, always positive
+    note: text("note"),
+    ...timestamps,
+  },
+  (t) => [index("loan_entries_person_idx").on(t.personId), check("loan_entries_amount_positive", sql`${t.amountMinor} > 0`)],
+);
 
 export const budgets = pgTable(
   "budgets",

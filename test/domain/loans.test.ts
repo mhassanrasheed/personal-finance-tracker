@@ -1,0 +1,223 @@
+import { beforeEach, describe, expect, it } from "vitest";
+import {
+  addEntry,
+  autoPersonId,
+  bankLoanType,
+  buildLedger,
+  canSeparate,
+  type ClaimedName,
+  findPerson,
+  groupByYear,
+  loadLedger,
+  type LoanEntry,
+  LoanInputError,
+  type LoanInput,
+  type LoanRepository,
+  mergePeople,
+  nameKey,
+  parseLoanInput,
+  parsePersonName,
+  readableName,
+  renamePerson,
+  type SavedPerson,
+  separateName,
+  summariseLoans,
+  updateEntry,
+} from "../../src/domain/loans";
+
+let n = 0;
+const entry = (name: string | null, date: string, type: LoanEntry["type"], amountMinor: number, x: Partial<LoanEntry> = {}): LoanEntry => ({
+  id: `e${++n}`,
+  source: "bank",
+  date,
+  type,
+  amountMinor,
+  name,
+  personId: null,
+  account: "Current",
+  note: null,
+  ...x,
+});
+
+class MemoryLoans implements LoanRepository {
+  saved: SavedPerson[] = [];
+  claimed: ClaimedName[] = [];
+  constructor(public rows: LoanEntry[] = []) {}
+  entries = async () => this.rows;
+  people = async () => this.saved;
+  claimedNames = async () => this.claimed;
+  async savePerson({ id, name, nameKeys }: { id: string | null; name: string; nameKeys: string[] }) {
+    const personId = id ?? `p${this.saved.length + 1}`;
+    this.saved = [...this.saved.filter((p) => p.id !== personId), { id: personId, name }];
+    this.claimed = [...this.claimed.filter((c) => !nameKeys.includes(c.key)), ...nameKeys.map((key) => ({ key, personId }))];
+    return personId;
+  }
+  async mergePeople(from: string, into: string) {
+    this.claimed = this.claimed.map((c) => (c.personId === from ? { ...c, personId: into } : c));
+    this.rows = this.rows.map((e) => (e.personId === from ? { ...e, personId: into } : e));
+    this.saved = this.saved.filter((p) => p.id !== from);
+  }
+  async releaseName(personId: string, key: string) {
+    this.claimed = this.claimed.filter((c) => c.personId !== personId || c.key !== key);
+  }
+  async addEntry(personId: string, i: LoanInput) {
+    this.rows = [...this.rows, entry(null, i.date, i.type, i.amountMinor, { source: "manual", personId, note: i.note })];
+  }
+  async updateEntry(id: string, personId: string, i: LoanInput) {
+    const found = this.rows.some((e) => e.id === id);
+    this.rows = this.rows.map((e) => (e.id === id ? { ...e, ...i, personId } : e));
+    return found;
+  }
+  async removeEntry(id: string) {
+    this.rows = this.rows.filter((e) => e.id !== id);
+    return true;
+  }
+  setTransferType = async () => true;
+}
+
+describe("bankLoanType", () => {
+  it("goes by which way the money went, and by the category for whose loan it is", () => {
+    expect(bankLoanType("loans.lent", -100)).toBe("lent");
+    expect(bankLoanType("loans.lent", 100)).toBe("paid_back");
+    expect(bankLoanType("loans.paid-back-to-you", -100)).toBe("lent");
+    expect(bankLoanType("loans", 100)).toBe("paid_back");
+    expect(bankLoanType("loans.borrowed", 100)).toBe("borrowed");
+    expect(bankLoanType("loans.borrowed", -100)).toBe("repaying");
+    expect(bankLoanType("loans.repaying", -100)).toBe("repaying");
+  });
+});
+
+describe("names", () => {
+  it("treats the same name typed differently as one", () => {
+    expect(nameKey("  ALEX   O'Example ")).toBe(nameKey("alex o example"));
+    expect(nameKey("Zoë")).toBe("zoe");
+    expect(nameKey("علی")).not.toBe("");
+  });
+  it("makes capitals readable and leaves other names alone", () => {
+    expect(readableName("ALEX  O'EXAMPLE")).toBe("Alex O'Example");
+    expect(readableName("Alex McExample")).toBe("Alex McExample");
+  });
+  it("makes an address that doesn't show the name", () => {
+    expect(autoPersonId("alex example")).toMatch(/^name-[0-9a-f]{16}$/);
+    expect(autoPersonId("alex example")).not.toBe(autoPersonId("alex exampel"));
+  });
+});
+
+describe("buildLedger", () => {
+  it("groups by person with a running balance, newest first", () => {
+    const [p] = buildLedger(
+      [entry("ALEX EXAMPLE", "2030-02-01", "paid_back", 4000), entry("Alex Example", "2030-01-01", "lent", 10000), entry("Alex Example", "2030-03-01", "lent", 500, { source: "remittance" })],
+      [],
+      [],
+    );
+    expect(p).toMatchObject({ name: "Alex Example", saved: false, lentMinor: 10500, paidBackMinor: 4000, balanceMinor: 6500, lastDate: "2030-03-01", overpaid: false });
+    expect(p!.entries.map((e) => e.balanceMinor)).toEqual([6500, 6000, 10000]);
+  });
+
+  it("counts borrowing against you, and flags more paid back than lent", () => {
+    const people = buildLedger(
+      [
+        entry("Sam", "2030-01-01", "borrowed", 9000),
+        entry("Sam", "2030-01-02", "repaying", 2000),
+        entry("Kim", "2030-01-01", "paid_back", 3000),
+        entry("Lee", "2030-01-01", "lent", 15000),
+        entry("Jo", "2030-01-01", "lent", 100),
+        entry("Jo", "2030-01-05", "paid_back", 100),
+      ],
+      [],
+      [],
+    );
+    expect(people.map((p) => [p.name, p.balanceMinor, p.overpaid])).toEqual([
+      ["Lee", 15000, false],
+      ["Sam", -7000, false],
+      ["Kim", -3000, true],
+      ["Jo", 0, false],
+    ]);
+    const s = summariseLoans(people);
+    expect([s.owedToYou.minor, s.youOwe.minor, s.netMinor, s.settled.map((p) => p.name)]).toEqual([15000, 10000, 5000, ["Jo"]]);
+  });
+
+  it("keeps entries with no name together", () => {
+    expect(buildLedger([entry(null, "2030-01-01", "lent", 1), entry(" ", "2030-01-02", "lent", 1)], [], []).map((p) => [p.name, p.entries.length])).toEqual([["No name", 2]]);
+  });
+
+  it("puts entries under years with each year's closing balance", () => {
+    const [p] = buildLedger([entry("A", "2029-05-01", "lent", 100), entry("A", "2029-06-01", "lent", 50), entry("A", "2030-01-01", "paid_back", 30)], [], []);
+    expect(groupByYear(p!.entries).map((y) => [y.year, y.closingMinor, y.entries.length])).toEqual([
+      ["2030", 120, 1],
+      ["2029", 150, 2],
+    ]);
+  });
+});
+
+describe("parseLoanInput", () => {
+  const form = { type: "lent", date: "2030-01-02", amount: "£1,250.50", note: " cash " };
+  it("reads the form", () => {
+    expect(parseLoanInput(form, "2030-01-02")).toEqual({ type: "lent", date: "2030-01-02", amountMinor: 125050, note: "cash" });
+  });
+  it("says what is wrong", () => {
+    for (const bad of [{ type: "gift" }, { date: "2030-02-31" }, { date: "2030-01-03" }, { amount: "0" }, { amount: "-5" }, { amount: "ten" }]) {
+      expect(() => parseLoanInput({ ...form, ...bad }, "2030-01-02"), JSON.stringify(bad)).toThrow(LoanInputError);
+    }
+    expect(() => parsePersonName(" - ")).toThrow(LoanInputError);
+  });
+});
+
+describe("people", () => {
+  const input: LoanInput = { type: "lent", date: "2030-05-01", amountMinor: 700, note: null };
+  let repo: MemoryLoans;
+  beforeEach(() => {
+    repo = new MemoryLoans([entry("ALEX EXAMPLE", "2030-01-01", "lent", 1000), entry("A Example", "2030-02-01", "paid_back", 400), entry("Sam", "2030-01-01", "lent", 50)]);
+  });
+  const find = async (name: string) => (await loadLedger(repo)).find((p) => p.name === name)!;
+
+  it("merges two spellings, for later payments too, and separates them again", async () => {
+    const [from, into] = [await find("A Example"), await find("Alex Example")];
+    const id = await mergePeople(repo, from.id, into.id);
+    repo.rows.push(entry("A EXAMPLE", "2030-03-01", "paid_back", 100));
+    const merged = await find("Alex Example");
+    expect(merged).toMatchObject({ id, balanceMinor: 500, saved: true });
+    expect(merged.names).toHaveLength(2);
+    // Old addresses still lead to the person.
+    expect((await findPerson(repo, from.id))?.id).toBe(id);
+
+    expect(canSeparate(merged, "alex example")).toBe(false);
+    await expect(separateName(repo, id, "alex example")).rejects.toThrow(LoanInputError);
+    await separateName(repo, id, "a example");
+    expect((await find("Alex Example")).balanceMinor).toBe(1000);
+    expect((await find("A Example")).balanceMinor).toBe(-500);
+  });
+
+  it("refuses to merge someone with themselves or someone gone", async () => {
+    const sam = await find("Sam");
+    await expect(mergePeople(repo, sam.id, sam.id)).rejects.toThrow(LoanInputError);
+    await expect(mergePeople(repo, sam.id, "nobody")).rejects.toThrow(LoanInputError);
+  });
+
+  it("renames without losing payments, and not to a name already taken", async () => {
+    const id = await renamePerson(repo, (await find("Sam")).id, "Samira");
+    expect(await renamePerson(repo, id, "Sammy")).toBe(id);
+    expect(await find("Sammy")).toMatchObject({ id, balanceMinor: 50 });
+    await expect(renamePerson(repo, id, "alex EXAMPLE")).rejects.toThrow(/Merge/);
+  });
+
+  it("adds an entry to the person a name means, or to someone new", async () => {
+    await addEntry(repo, "alex example", input);
+    expect((await find("Alex Example")).balanceMinor).toBe(1700);
+    await addEntry(repo, "New Person", input);
+    await addEntry(repo, "new person", input);
+    expect((await find("New Person")).balanceMinor).toBe(1400);
+    // A bank payment with that name joins them.
+    repo.rows.push(entry("NEW PERSON", "2030-06-01", "paid_back", 400));
+    expect((await find("New Person")).balanceMinor).toBe(1000);
+  });
+
+  it("moves an edited entry to another person", async () => {
+    await addEntry(repo, "New Person", input);
+    const id = (await find("New Person")).entries[0]!.id;
+    await updateEntry(repo, id, "Sam", { ...input, amountMinor: 25 });
+    expect((await find("Sam")).balanceMinor).toBe(75);
+    expect(await find("New Person")).toBeUndefined();
+    await expect(updateEntry(repo, "gone", "Sam", input)).rejects.toThrow(LoanInputError);
+  });
+});

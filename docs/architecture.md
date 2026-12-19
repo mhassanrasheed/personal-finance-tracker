@@ -239,6 +239,16 @@ Logic: `src/domain/budgets` (it reads spending through the dashboard's port); st
 
 Loans in the UK have their own category, Loans (not spending), with Money you lent, Paid back to you, Money you borrowed and Paying back a loan, so lending or repaying never shows as spending or income. Loans sent home through LemFi are a remittance purpose (International transfers › Loans).
 
+**Ledger (built):** `/loans` shows what you are owed less what you owe, then each person; `/loans/<person>` shows their entries with a running balance. Entries come from three places and are worked out on each visit, not copied:
+
+- **Bank payments** filed under Loans or its children (pounds only; reversed and replaced rows left out). The direction of the money decides whether it was given or paid back; the category only says whose loan it is (Money you borrowed and Paying back a loan are yours, the rest theirs). One rule often files everything to and from a person under one category, so the category alone can't be trusted for this.
+- **Transfers home** with the purpose Loans, without the fee, unless they failed or were refunded. They count as lending unless marked "You paid them back" on the person's page (`remittances.loan_repaying`). The bank payment behind one is not counted again. A LemFi payment still waiting for its details is not in the ledger yet.
+- **Entries added by hand** (`loan_entries`), for cash or lending from before the records start. These can be edited and deleted.
+
+**People:** an entry belongs to the name on it: the transfer's recipient, or the payment's counterparty, else its merchant name or description. Names are compared without case, accents, punctuation or extra spaces (`nameKey`). A person is only stored (`loan_people`) once you rename or merge them or add an entry by hand; `loan_person_names` then says which names are theirs, later payments included. Until then their address is a hash of the name, so names don't appear in URLs, and it keeps working after they are saved. Merging can be undone name by name with Separate; hand-added entries stay with the merged person.
+
+Someone who paid back more than is recorded as lent counts as money you owe, with a notice that earlier lending may be missing. Migration 0007 adds the tables. Logic: `src/domain/loans`; storage: `src/data/loans`; pages: `src/features/loans`.
+
 ### Trips
 
 **Built (Milestone 3):** `/trips` finds trips automatically: runs of card payments and cash withdrawals abroad no more than 7 days apart, with at least 3 payments on 2 or more days (or a cash withdrawal), named by country and month ("Pakistan, Dec 2026"). Detected trips aren't stored; saving one with your own name or dates makes it yours, and your trips replace any detected trip they overlap. You can also add a trip by hand. A trip's total counts spending (purchases, cash, fees, less refunds) made outside the UK in those dates, so pound bills paid at home are left out and shown separately. Where a payment was made comes from:
