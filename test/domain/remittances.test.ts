@@ -14,14 +14,14 @@ import {
 } from "../../src/domain/remittances";
 
 const TODAY = "2030-12-31";
-const form = (p: Record<string, unknown> = {}) => ({ sentOn: "2030-12-01", paid: "500", fee: "1.99", received: "185000", purpose: "family", ...p });
+const form = (p: Record<string, unknown> = {}) => ({ sentOn: "2030-12-01", paid: "500", fee: "1.99", received: "185000", purpose: "home", ...p });
 
 describe("parseRemittanceInput", () => {
   it("splits what you paid into the converted amount and the fee", () => {
     const r = parseRemittanceInput(form({ recipient: "  Example Person ", reference: "" }), TODAY);
-    expect(r).toMatchObject({ sentOn: "2030-12-01", sendAmountMinor: 49801, feeMinor: 199, receiveAmountMinor: 18_500_000, recipientName: "Example Person", reference: null, purpose: "family" });
+    expect(r).toMatchObject({ sentOn: "2030-12-01", sendAmountMinor: 49801, feeMinor: 199, receiveAmountMinor: 18_500_000, recipientName: "Example Person", reference: null, purpose: "home" });
     expect(parseRemittanceInput(form({ fee: "" }), TODAY).feeMinor).toBe(0);
-    expect(parseRemittanceInput(form({ purpose: "nonsense" }), TODAY).purpose).toBe("family");
+    expect(parseRemittanceInput(form({ purpose: "nonsense" }), TODAY).purpose).toBe("home");
     expect(parseRemittanceInput(form({ received: " " }), TODAY).receiveAmountMinor).toBeNull();
   });
 
@@ -70,6 +70,9 @@ class FakeRepo implements RemittanceRepository {
   async remove() {
     return true;
   }
+  async setPurpose() {
+    return 0;
+  }
 }
 
 describe("recordRemittance", () => {
@@ -96,7 +99,7 @@ describe("summariseRemittances", () => {
     receiveAmountMinor,
     receiveCurrency: "PKR",
     recipientName: null,
-    purpose: "family",
+    purpose: "home",
     reference: null,
     notes: null,
     fundingTransactionId: null,
@@ -109,6 +112,7 @@ describe("summariseRemittances", () => {
       ["2029", 1, 10000, 0, 3_500_000, 350],
     ]);
     expect(s.byMonth.map((m) => m.key)).toEqual(["2030-12", "2030-11", "2029-12"]);
+    expect(s.byPurpose.map((p) => [p.key, p.count, p.paidMinor])).toEqual([["home", 3, 60000]]);
   });
 
   it("works out the rate only over transfers with rupees entered", () => {

@@ -63,11 +63,11 @@ describe("chooseFunding", () => {
 class FakeRepo implements LemfiImportRepository {
   saved: ImportedRemittance[] = [];
   rules: string[] = [];
-  hand: { sentOn: string; sendAmountMinor: number; feeMinor: number; reference: string | null; fundingTransactionId: string | null }[] = [];
+  hand: Awaited<ReturnType<LemfiImportRepository["existing"]>> = [];
   bank: FundingCandidate[] = [];
   stats: MerchantStats[] = [];
   async existing() {
-    return [...this.hand, ...this.saved.map((s) => ({ sentOn: s.sentOn, sendAmountMinor: s.sendAmountMinor, feeMinor: 0, reference: s.reference, fundingTransactionId: s.fundingTransactionId }))];
+    return [...this.hand, ...this.saved.map((s) => ({ sentOn: s.sentOn, sendAmountMinor: s.sendAmountMinor, feeMinor: 0, reference: s.reference, fundingTransactionId: s.fundingTransactionId, recipientName: s.recipientName, purpose: s.purpose }))];
   }
   async fundingCandidates(paid: number, from: string, to: string) {
     return this.bank.filter((b) => b.paidMinor === paid && b.localDate >= from && b.localDate <= to);
@@ -93,15 +93,15 @@ describe("importLemfiStatement", () => {
     repo.bank = [cand("pay1", "2030-02-27"), cand("pay2", "2030-04-01", { paidMinor: 30000 })];
     expect(await importLemfiStatement(repo, rows)).toEqual({ transfers: 2, added: 2, alreadyRecorded: 0, matched: 2, payeesLearned: 0 });
     expect(repo.saved).toEqual([
-      { reference: "statement:2030-03-01T10:02:50000", sentOn: "2030-03-01", sendAmountMinor: 50000, recipientName: "Example Person", fundingTransactionId: "pay1" },
-      { reference: "statement:2030-04-01T09:00:30000", sentOn: "2030-04-01", sendAmountMinor: 30000, recipientName: null, fundingTransactionId: "pay2" },
+      { reference: "statement:2030-03-01T10:02:50000", sentOn: "2030-03-01", sendAmountMinor: 50000, recipientName: "Example Person", purpose: "other", fundingTransactionId: "pay1" },
+      { reference: "statement:2030-04-01T09:00:30000", sentOn: "2030-04-01", sendAmountMinor: 30000, recipientName: null, purpose: "other", fundingTransactionId: "pay2" },
     ]);
     expect(await importLemfiStatement(repo, rows)).toMatchObject({ added: 0, alreadyRecorded: 2 });
   });
 
   it("skips transfers you already entered by hand", async () => {
     const repo = new FakeRepo();
-    repo.hand = [{ sentOn: "2030-03-02", sendAmountMinor: 49801, feeMinor: 199, reference: null, fundingTransactionId: null }];
+    repo.hand = [{ sentOn: "2030-03-02", sendAmountMinor: 49801, feeMinor: 199, reference: null, fundingTransactionId: null, recipientName: null, purpose: "home" }];
     expect(await importLemfiStatement(repo, rows)).toMatchObject({ added: 1, alreadyRecorded: 1, matched: 0 });
   });
 
@@ -114,6 +114,19 @@ describe("importLemfiStatement", () => {
     ];
     expect((await importLemfiStatement(repo, rows)).payeesLearned).toBe(1);
     expect(repo.rules).toEqual(["lemfi"]);
+  });
+
+  it("gives a new transfer the purpose of your latest one to the same person", async () => {
+    const repo = new FakeRepo();
+    repo.hand = [
+      { sentOn: "2029-01-01", sendAmountMinor: 1, feeMinor: 0, reference: null, fundingTransactionId: null, recipientName: "example person", purpose: "home" },
+      { sentOn: "2029-06-01", sendAmountMinor: 2, feeMinor: 0, reference: null, fundingTransactionId: null, recipientName: "Example Person ", purpose: "loan" },
+    ];
+    await importLemfiStatement(repo, rows);
+    expect(repo.saved.map((s) => [s.recipientName, s.purpose])).toEqual([
+      ["Example Person", "loan"],
+      [null, "other"],
+    ]);
   });
 
   it("numbers two identical transfers in the same minute", async () => {

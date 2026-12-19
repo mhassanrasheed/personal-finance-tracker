@@ -1,6 +1,7 @@
 import { formatMoney, PageHeader } from "@/components/ui";
-import { effectiveRateOf, type PeriodTotal, totalPaidMinor } from "@/domain/remittances";
+import { effectiveRateOf, isRemittancePurpose, type PeriodTotal, PURPOSE_LABELS, totalPaidMinor } from "@/domain/remittances";
 import { loadRemittances } from "../server/queries";
+import { ChangePurpose } from "./change-purpose";
 import { DeleteRemittanceButton } from "./delete-remittance-button";
 import { LemfiStatementForm } from "./lemfi-statement-form";
 import { RemittanceForm } from "./remittance-form";
@@ -9,18 +10,19 @@ const MONTHS_SHOWN = 12;
 const dateFormat = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
 const monthFormat = new Intl.DateTimeFormat("en-GB", { month: "short", year: "numeric", timeZone: "UTC" });
 const formatDate = (d: string) => dateFormat.format(new Date(`${d}T00:00:00Z`));
-const periodLabel = (key: string) => (key.length === 4 ? key : monthFormat.format(new Date(`${key}-01T00:00:00Z`)));
+const periodLabel = (key: string) =>
+  isRemittancePurpose(key) ? PURPOSE_LABELS[key] : key.length === 4 ? key : monthFormat.format(new Date(`${key}-01T00:00:00Z`));
 const pkr = (minor: number) => `Rs ${Math.round(minor / 100).toLocaleString("en-GB")}`;
 const card = "rounded-2xl border border-zinc-200 p-4 dark:border-zinc-800";
 
-function Totals({ title, rows }: { title: string; rows: PeriodTotal[] }) {
+function Totals({ title, rows, first = "Period" }: { title: string; rows: PeriodTotal[]; first?: string }) {
   return (
     <section className={card}>
       <h2 className="mb-3 text-sm font-medium">{title}</h2>
       <table className="w-full text-sm">
         <thead className="text-left text-xs text-zinc-500">
           <tr>
-            <th className="pb-2 font-medium">Period</th>
+            <th className="pb-2 font-medium">{first}</th>
             <th className="pb-2 text-right font-medium">Sent</th>
             <th className="pb-2 text-right font-medium">Fees</th>
             <th className="pb-2 text-right font-medium">Received</th>
@@ -46,7 +48,7 @@ function Totals({ title, rows }: { title: string; rows: PeriodTotal[] }) {
 }
 
 export async function RemittancesPage() {
-  const { list, waiting, byYear, byMonth } = await loadRemittances();
+  const { list, waiting, byYear, byMonth, byPurpose } = await loadRemittances();
   return (
     <>
       <PageHeader
@@ -90,6 +92,7 @@ export async function RemittancesPage() {
       ) : (
         <>
           <div className="mb-6 grid gap-3 lg:grid-cols-2">
+            <Totals title="By purpose" rows={byPurpose} first="Purpose" />
             <Totals title="By year" rows={byYear} />
             <Totals title={`By month (last ${Math.min(MONTHS_SHOWN, byMonth.length)})`} rows={byMonth.slice(0, MONTHS_SHOWN)} />
           </div>
@@ -101,6 +104,7 @@ export async function RemittancesPage() {
                     {formatDate(r.sentOn)}
                     {r.recipientName ? ` · ${r.recipientName}` : ""}
                   </p>
+                  <ChangePurpose remittanceId={r.id} purpose={r.purpose} recipient={r.recipientName} />
                   <p className="text-xs text-zinc-500">
                     {r.receiveAmountMinor === null ? "Rupees not entered" : `Fee ${formatMoney(r.feeMinor)} · rate ${effectiveRateOf(r)?.toFixed(2)} after fees`}
                     {r.fundingAccount ? ` · paid from ${r.fundingAccount}` : " · no bank payment linked"}

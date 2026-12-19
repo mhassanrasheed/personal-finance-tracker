@@ -1,0 +1,1 @@
+ALTER TYPE "public"."remittance_purpose" ADD VALUE 'charity' BEFORE 'other';

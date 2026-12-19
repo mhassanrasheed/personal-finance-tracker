@@ -3,10 +3,10 @@
 import { TriangleAlert } from "lucide-react";
 import { useActionState } from "react";
 import { REMITTANCE_PURPOSES } from "@/domain/model/values";
+import { PURPOSE_LABELS } from "@/domain/remittances";
 import { addRemittance, type RemittanceFormState } from "../server/actions";
 
 const field = "rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm dark:border-zinc-700 dark:bg-zinc-900";
-const PURPOSE_LABELS: Record<(typeof REMITTANCE_PURPOSES)[number], string> = { family: "Family", savings: "Savings", gift: "Gift", other: "Other" };
 
 /** Records one transfer. From a waiting bank payment, the date and amount are filled in. */
 export function RemittanceForm({ funding }: { funding?: { transactionId: string; localDate: string; paid: string } }) {
@@ -39,7 +39,7 @@ export function RemittanceForm({ funding }: { funding?: { transactionId: string;
         </label>
         <label className="flex flex-col gap-1 text-sm">
           <span className="text-zinc-600 dark:text-zinc-400">For</span>
-          <select name="purpose" defaultValue="family" className={field}>
+          <select name="purpose" defaultValue="home" className={field}>
             {REMITTANCE_PURPOSES.map((p) => (
               <option key={p} value={p}>
                 {PURPOSE_LABELS[p]}

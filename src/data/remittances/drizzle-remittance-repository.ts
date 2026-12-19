@@ -1,8 +1,9 @@
-import { and, desc, eq, isNull, ne, notExists, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, isNull, ne, notExists, sql } from "drizzle-orm";
 import { APP_TIME_ZONE } from "@/domain/importing";
-import { type Remittance, type RemittanceInput, RemittanceInputError, type RemittanceRepository, type WaitingPayment } from "@/domain/remittances";
+import type { RemittancePurpose } from "@/domain/model/values";
+import { PURPOSE_CATEGORY, type Remittance, type RemittanceInput, RemittanceInputError, type RemittanceRepository, type WaitingPayment } from "@/domain/remittances";
 import type { Database } from "../db/client";
-import { accounts, remittances, transactions } from "../db/schema";
+import { accounts, categories, remittances, transactions } from "../db/schema";
 
 /** Postgres "unique_violation"; the driver may wrap the error, so look at its cause too. */
 function isUniqueViolation(e: unknown): boolean {
@@ -90,6 +91,29 @@ export class DrizzleRemittanceRepository implements RemittanceRepository {
       if (isUniqueViolation(e)) throw new RemittanceInputError("A remittance with that reference or bank payment is already recorded.");
       throw e;
     }
+  }
+
+  async setPurpose(remittanceId: string, purpose: RemittancePurpose, sameRecipient: boolean): Promise<number> {
+    const [target] = await this.db.select({ recipientName: remittances.recipientName }).from(remittances).where(eq(remittances.id, remittanceId)).limit(1);
+    if (!target) return 0;
+    const name = target.recipientName?.trim();
+    const where = sameRecipient && name ? sql`lower(trim(${remittances.recipientName})) = ${name.toLowerCase()}` : eq(remittances.id, remittanceId);
+    const [category] = await this.db.select({ id: categories.id }).from(categories).where(eq(categories.slug, PURPOSE_CATEGORY[purpose])).limit(1);
+    return this.db.transaction(async (tx) => {
+      const changed = await tx
+        .update(remittances)
+        .set({ purpose, updatedAt: new Date() })
+        .where(where)
+        .returning({ fundingTransactionId: remittances.fundingTransactionId });
+      const funded = changed.map((r) => r.fundingTransactionId).filter((id): id is string => id !== null);
+      if (category && funded.length) {
+        await tx
+          .update(transactions)
+          .set({ categoryId: category.id, categorySource: "user", categoryRuleId: null, needsReview: false, updatedAt: new Date() })
+          .where(inArray(transactions.id, funded));
+      }
+      return changed.length;
+    });
   }
 
   async remove(id: string): Promise<boolean> {

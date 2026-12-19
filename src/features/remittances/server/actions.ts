@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { DrizzleCategorisationRepository, DrizzleLemfiImportRepository, DrizzleRemittanceRepository, getDb, readLemfiStatement, UnsupportedStatementError } from "@/data";
 import { categoriseTransactions } from "@/domain/categorisation";
 import { APP_TIME_ZONE } from "@/domain/importing";
-import { importLemfiStatement, parseRemittanceInput, recordRemittance, RemittanceInputError } from "@/domain/remittances";
+import { importLemfiStatement, isRemittancePurpose, parseRemittanceInput, recordRemittance, RemittanceInputError } from "@/domain/remittances";
 import { requireSession } from "@/features/auth";
 
 export type RemittanceFormState = { ok: true; message: string } | { ok: false; error: string } | null;
@@ -25,6 +25,20 @@ export async function addRemittance(_prev: RemittanceFormState, form: FormData):
     console.error("Remittance save failed:", e instanceof Error ? e.name : "unknown error");
     return { ok: false, error: "Couldn't save. Please try again." };
   }
+}
+
+export type ChangePurposeState = { ok: true; message: string } | { ok: false; error: string } | null;
+
+/** Sets a transfer's purpose; with "every transfer to this person", later imports follow it too. */
+export async function changePurpose(_prev: ChangePurposeState, form: FormData): Promise<ChangePurposeState> {
+  await requireSession();
+  const id = form.get("id");
+  const purpose = form.get("purpose");
+  if (typeof id !== "string" || !UUID.test(id) || !isRemittancePurpose(purpose)) return { ok: false, error: "Pick a purpose." };
+  const changed = await new DrizzleRemittanceRepository(getDb()).setPurpose(id, purpose, form.get("sameRecipient") === "on");
+  if (changed === 0) return { ok: false, error: "That transfer no longer exists." };
+  revalidatePath("/", "layout");
+  return { ok: true, message: changed === 1 ? "Saved." : `Saved for ${changed} transfers.` };
 }
 
 export async function deleteRemittance(form: FormData): Promise<void> {

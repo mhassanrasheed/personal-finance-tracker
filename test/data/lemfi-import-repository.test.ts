@@ -87,4 +87,14 @@ describe("DrizzleLemfiImportRepository (PGlite)", () => {
     expect(t!.kind).toBe("bank_transfer_out");
     expect((await db.select().from(remittances))[0]!.fundingTransactionId).toBe(pay);
   });
+
+  it("files the bank payment by the purpose you gave the same recipient before", async () => {
+    await db.insert(remittances).values({ sentAt: new Date("2029-12-01T12:00:00Z"), sendAmountMinor: 1, recipientName: "Example Person", purpose: "loan", source: "manual" });
+    const pay = await payment(barclays, "2030-01-10", -10000);
+    await importLemfiStatement(repo, month(1));
+    const [loans] = await db.select().from(categories).where(eq(categories.slug, "international-transfers.loans"));
+    const [t] = await db.select().from(transactions).where(eq(transactions.id, pay));
+    expect(t).toMatchObject({ categoryId: loans!.id, categorySource: "user" });
+    expect((await db.select().from(remittances).where(eq(remittances.fundingTransactionId, pay)))[0]!.purpose).toBe("loan");
+  });
 });

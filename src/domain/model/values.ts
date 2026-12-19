@@ -100,7 +100,8 @@ export const LINK_TYPES = [
 ] as const;
 export type LinkType = (typeof LINK_TYPES)[number];
 
-export const REMITTANCE_PURPOSES = ["family", "savings", "gift", "other"] as const;
+/** What a transfer home was for. "other" also covers transfers not sorted yet. */
+export const REMITTANCE_PURPOSES = ["home", "investment", "friends", "loan", "gift", "charity", "other"] as const;
 export type RemittancePurpose = (typeof REMITTANCE_PURPOSES)[number];
 
 export const REMITTANCE_STATUSES = [

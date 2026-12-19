@@ -1,4 +1,4 @@
-import type { TxKind } from "../model/values";
+import type { RemittancePurpose, TxKind } from "../model/values";
 import type { Remittance } from "./remittance";
 
 /**
@@ -37,12 +37,15 @@ export interface ImportedRemittance {
   sentOn: string;
   sendAmountMinor: number;
   recipientName: string | null;
+  /** Taken from your latest transfer to the same person; "other" until you set one. */
+  purpose: RemittancePurpose;
   fundingTransactionId: string | null;
 }
 
 /** Port: storage for the LemFi statement import. Implemented in src/data/remittances. */
 export interface LemfiImportRepository {
-  existing(): Promise<Pick<Remittance, "sentOn" | "sendAmountMinor" | "feeMinor" | "reference" | "fundingTransactionId">[]>;
+  /** Every recorded transfer, oldest first. */
+  existing(): Promise<Pick<Remittance, "sentOn" | "sendAmountMinor" | "feeMinor" | "reference" | "fundingTransactionId" | "recipientName" | "purpose">[]>;
   /** Money-out bank rows between two days (inclusive) not yet tied to a remittance. */
   fundingCandidates(paidMinor: number, fromDay: string, toDay: string): Promise<FundingCandidate[]>;
   /** Saves the transfers and marks each funding payment as a remittance. Returns how many were new. */
@@ -139,6 +142,14 @@ export async function importLemfiStatement(repo: LemfiImportRepository, rows: re
   const usedHand = new Set<(typeof handEntered)[number]>();
   const usedFunding = new Set(existing.map((e) => e.fundingTransactionId).filter(Boolean));
 
+  const nameKey = (n: string | null) => n?.trim().toLowerCase() || null;
+  const purposeByRecipient = new Map<string, RemittancePurpose>();
+  for (const e of existing) {
+    const key = nameKey(e.recipientName);
+    if (key) purposeByRecipient.set(key, e.purpose);
+  }
+  const purposeFor = (name: string | null) => purposeByRecipient.get(nameKey(name) ?? "") ?? "other";
+
   const seen = new Map<string, number>();
   const toSave: ImportedRemittance[] = [];
   let alreadyRecorded = 0;
@@ -167,7 +178,7 @@ export async function importLemfiStatement(repo: LemfiImportRepository, rows: re
     );
     const fundingTransactionId = chooseFunding(fundDay, topUp, candidates);
     if (fundingTransactionId) usedFunding.add(fundingTransactionId);
-    toSave.push({ reference, sentOn: day, sendAmountMinor: s.amountMinor, recipientName: s.recipient, fundingTransactionId });
+    toSave.push({ reference, sentOn: day, sendAmountMinor: s.amountMinor, recipientName: s.recipient, purpose: purposeFor(s.recipient), fundingTransactionId });
   }
 
   const added = toSave.length ? await repo.save(toSave) : 0;

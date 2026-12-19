@@ -23,6 +23,29 @@ export interface Remittance {
 
 export type RemittanceInput = Omit<Remittance, "id" | "fundingAccount">;
 
+export const PURPOSE_LABELS: Record<RemittancePurpose, string> = {
+  home: "Home expenses",
+  investment: "Investment",
+  friends: "Friends",
+  loan: "Loans",
+  gift: "Gifts",
+  charity: "Charity",
+  other: "Other",
+};
+
+/** The category a transfer's bank payment is filed under, by purpose ("other" stays on the parent). */
+export const PURPOSE_CATEGORY: Record<RemittancePurpose, string> = {
+  home: "international-transfers.home",
+  investment: "international-transfers.investment",
+  friends: "international-transfers.friends",
+  loan: "international-transfers.loans",
+  gift: "international-transfers.gifts",
+  charity: "international-transfers.charity",
+  other: "international-transfers",
+};
+
+export const isRemittancePurpose = (v: unknown): v is RemittancePurpose => (REMITTANCE_PURPOSES as readonly unknown[]).includes(v);
+
 /** A LemFi payment from one of your accounts with no remittance recorded for it yet. */
 export interface WaitingPayment {
   transactionId: string;
@@ -39,6 +62,11 @@ export interface RemittanceRepository {
   /** LemFi payments (kind remittance) not yet tied to a remittance, newest first. */
   waitingPayments(): Promise<WaitingPayment[]>;
   create(input: RemittanceInput): Promise<string>;
+  /**
+   * Sets the purpose of one transfer, or of every transfer to the same recipient, and files their
+   * bank payments to match. Returns how many transfers changed.
+   */
+  setPurpose(remittanceId: string, purpose: RemittancePurpose, sameRecipient: boolean): Promise<number>;
   remove(id: string): Promise<boolean>;
 }
 
@@ -84,7 +112,7 @@ export function parseRemittanceInput(form: Record<string, unknown>, today: strin
   const fee = money(form.fee || "0", "the fee", true);
   if (fee >= paid) throw new RemittanceInputError("The fee must be less than what you paid.");
   const received = typeof form.received === "string" && form.received.trim() !== "" ? money(form.received, "the rupees received") : null;
-  const purpose = (REMITTANCE_PURPOSES as readonly string[]).includes(form.purpose as string) ? (form.purpose as RemittancePurpose) : "family";
+  const purpose = isRemittancePurpose(form.purpose) ? form.purpose : "home";
   const funding = typeof form.fundingTransactionId === "string" && form.fundingTransactionId !== "" ? form.fundingTransactionId : null;
   return {
     sentOn,
@@ -128,7 +156,7 @@ export async function recordRemittance(repo: RemittanceRepository, input: Remitt
 }
 
 export interface PeriodTotal {
-  /** "2030" or "2030-12". */
+  /** "2030", "2030-12" or a purpose such as "home". */
   key: string;
   count: number;
   paidMinor: number;
@@ -158,7 +186,11 @@ function totals(rows: readonly Remittance[], keyOf: (r: Remittance) => string): 
     .sort((a, b) => b.key.localeCompare(a.key));
 }
 
-/** Totals by year and by month, newest first. */
-export function summariseRemittances(rows: readonly Remittance[]): { byYear: PeriodTotal[]; byMonth: PeriodTotal[] } {
-  return { byYear: totals(rows, (r) => r.sentOn.slice(0, 4)), byMonth: totals(rows, (r) => r.sentOn.slice(0, 7)) };
+/** Totals by year, by month (newest first) and by purpose (largest first). */
+export function summariseRemittances(rows: readonly Remittance[]): { byYear: PeriodTotal[]; byMonth: PeriodTotal[]; byPurpose: PeriodTotal[] } {
+  return {
+    byYear: totals(rows, (r) => r.sentOn.slice(0, 4)),
+    byMonth: totals(rows, (r) => r.sentOn.slice(0, 7)),
+    byPurpose: totals(rows, (r) => r.purpose).sort((a, b) => b.paidMinor - a.paidMinor),
+  };
 }

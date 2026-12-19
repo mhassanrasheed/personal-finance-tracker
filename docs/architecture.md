@@ -201,6 +201,8 @@ When transfer pairing changes a row's kind, its automatic category is cleared so
 
 LemFi's statement doesn't show rupees received, so those stay empty unless you add them.
 
+**Purposes (Milestone 3, batch 7):** every transfer has a purpose: Home expenses, Investment, Friends, Loans, Gifts, Charity or Other (Other also means not sorted yet). You can change it on the Remittances page for one transfer or for every transfer to the same person (names compared ignoring case). Transfers imported later take the purpose of your latest transfer to the same person. A transfer's bank payment is filed under the matching child of International transfers (Other stays on the parent), and a purpose you chose counts as a category set by you, so re-running the categoriser leaves it alone. The page totals transfers by purpose as well as by year and month. Migration 0005 renames the old purposes (family → home, savings → investment) and their categories; 0006 adds Charity. `npm run db:seed` adds the Friends, Loans and Charity categories, plus a Charity and donations spending category (Monzo's "charity" category maps to it).
+
 ### Trips
 
 **Built (Milestone 3):** `/trips` finds trips automatically: runs of card payments and cash withdrawals abroad no more than 7 days apart, with at least 3 payments on 2 or more days (or a cash withdrawal), named by country and month ("Pakistan, Dec 2026"). Detected trips aren't stored; saving one with your own name or dates makes it yours, and your trips replace any detected trip they overlap. You can also add a trip by hand. A trip's total counts spending (purchases, cash, fees, less refunds) made outside the UK in those dates, so pound bills paid at home are left out and shown separately. Where a payment was made comes from:

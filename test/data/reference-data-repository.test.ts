@@ -32,7 +32,7 @@ describe("DrizzleReferenceDataRepository (on real Postgres via PGlite)", () => {
 
   it("links children to their parent and inherits the spending flag", async () => {
     const [parent] = await db.select().from(categories).where(eq(categories.slug, "international-transfers"));
-    const [child] = await db.select().from(categories).where(eq(categories.slug, "international-transfers.family"));
+    const [child] = await db.select().from(categories).where(eq(categories.slug, "international-transfers.home"));
     expect(child!.parentId).toBe(parent!.id);
     expect(parent!.isSpending).toBe(false);
     expect(child!.isSpending).toBe(false);

@@ -1,4 +1,4 @@
-import { and, between, count, eq, gte, inArray, isNotNull, isNull, ne, notExists, notInArray, sql } from "drizzle-orm";
+import { and, asc, between, count, eq, gte, inArray, isNotNull, isNull, ne, notExists, notInArray, sql } from "drizzle-orm";
 import { APP_TIME_ZONE } from "@/domain/importing";
 import {
   type FundingCandidate,
@@ -6,6 +6,7 @@ import {
   LEMFI_RULE_PRIORITY,
   type LemfiImportRepository,
   type MerchantStats,
+  PURPOSE_CATEGORY,
 } from "@/domain/remittances";
 import type { Database } from "../db/client";
 import { accounts, categories, categoryRules, remittances, transactions } from "../db/schema";
@@ -23,8 +24,11 @@ export class DrizzleLemfiImportRepository implements LemfiImportRepository {
         feeMinor: remittances.feeMinor,
         reference: remittances.providerReference,
         fundingTransactionId: remittances.fundingTransactionId,
+        recipientName: remittances.recipientName,
+        purpose: remittances.purpose,
       })
-      .from(remittances);
+      .from(remittances)
+      .orderBy(asc(remittances.sentAt), asc(remittances.createdAt));
   }
 
   async fundingCandidates(paidMinor: number, fromDay: string, toDay: string): Promise<FundingCandidate[]> {
@@ -52,7 +56,11 @@ export class DrizzleLemfiImportRepository implements LemfiImportRepository {
   }
 
   async save(rows: readonly ImportedRemittance[]): Promise<number> {
-    const [category] = await this.db.select({ id: categories.id }).from(categories).where(eq(categories.slug, REMITTANCE_CATEGORY)).limit(1);
+    const slugs = await this.db
+      .select({ id: categories.id, slug: categories.slug })
+      .from(categories)
+      .where(inArray(categories.slug, Object.values(PURPOSE_CATEGORY)));
+    const categoryIdOf = new Map(slugs.map((c) => [c.slug, c.id]));
     return this.db.transaction(async (tx) => {
       const inserted = await tx
         .insert(remittances)
@@ -69,27 +77,29 @@ export class DrizzleLemfiImportRepository implements LemfiImportRepository {
             receiveAmountMinor: null,
             receiveCurrency: "PKR",
             recipientName: r.recipientName,
+            purpose: r.purpose,
             status: "completed" as const,
             source: "lemfi_statement",
           })),
         )
         .onConflictDoNothing()
-        .returning({ fundingTransactionId: remittances.fundingTransactionId });
+        .returning({ fundingTransactionId: remittances.fundingTransactionId, purpose: remittances.purpose });
 
-      const funded = inserted.map((r) => r.fundingTransactionId).filter((id): id is string => id !== null);
-      if (funded.length) {
-        const now = new Date();
+      const now = new Date();
+      for (const r of inserted) {
+        if (!r.fundingTransactionId) continue;
         // The statement is LemFi's own record, so it decides the kind; a kind you set by hand stays.
         await tx
           .update(transactions)
           .set({ kind: "remittance", kindSource: "provider", updatedAt: now })
-          .where(and(inArray(transactions.id, funded), ne(transactions.kindSource, "user")));
-        if (category) {
-          await tx
-            .update(transactions)
-            .set({ categoryId: category.id, categorySource: "provider", categoryRuleId: null, needsReview: false, updatedAt: now })
-            .where(and(inArray(transactions.id, funded), notInArray(transactions.categorySource, ["user", "ai_review", "ai_api"])));
-        }
+          .where(and(eq(transactions.id, r.fundingTransactionId), ne(transactions.kindSource, "user")));
+        const categoryId = categoryIdOf.get(PURPOSE_CATEGORY[r.purpose]);
+        if (!categoryId) continue;
+        // A purpose you chose for this recipient counts as your choice; an unsorted one can still be re-filed.
+        await tx
+          .update(transactions)
+          .set({ categoryId, categorySource: r.purpose === "other" ? "provider" : "user", categoryRuleId: null, needsReview: false, updatedAt: now })
+          .where(and(eq(transactions.id, r.fundingTransactionId), notInArray(transactions.categorySource, ["user", "ai_review", "ai_api"])));
       }
       return inserted.length;
     });

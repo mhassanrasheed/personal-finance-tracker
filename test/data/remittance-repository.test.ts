@@ -1,6 +1,7 @@
+import { eq } from "drizzle-orm";
 import { beforeEach, describe, expect, it } from "vitest";
 import type { Database } from "../../src/data/db/client";
-import { accounts, connections, transactions } from "../../src/data/db/schema";
+import { accounts, categories, connections, transactions } from "../../src/data/db/schema";
 import { DrizzleRemittanceRepository } from "../../src/data/remittances";
 import { DrizzleReferenceDataRepository } from "../../src/data/repositories/drizzle-reference-data-repository";
 import { seedReferenceData } from "../../src/domain/reference-data";
@@ -49,7 +50,7 @@ describe("DrizzleRemittanceRepository (PGlite)", () => {
     receiveAmountMinor: 18_500_000,
     receiveCurrency: "PKR",
     recipientName: "Example Person",
-    purpose: "family",
+    purpose: "home",
     reference: null,
     notes: null,
     fundingTransactionId: null,
@@ -76,5 +77,22 @@ describe("DrizzleRemittanceRepository (PGlite)", () => {
   it("refuses a second remittance with the same reference", async () => {
     await repo.create(input({ reference: "REF-1" }));
     await expect(repo.create(input({ reference: "REF-1" }))).rejects.toThrow(RemittanceInputError);
+  });
+
+  it("sets the purpose of one transfer or every transfer to the same person, and files their bank payments", async () => {
+    const pay = await payment("2030-03-30", -50000);
+    const first = (await recordRemittance(repo, input())).id;
+    const second = await repo.create(input({ sentOn: "2030-04-30", recipientName: "EXAMPLE PERSON" }));
+    const other = await repo.create(input({ sentOn: "2030-05-30", recipientName: "Someone Else" }));
+
+    expect(await repo.setPurpose(first, "loan", false)).toBe(1);
+    expect(await repo.setPurpose(second, "friends", true)).toBe(2);
+    const purposes = Object.fromEntries((await repo.list()).map((r) => [r.id, r.purpose]));
+    expect(purposes).toEqual({ [first]: "friends", [second]: "friends", [other]: "home" });
+
+    const [t] = await db.select().from(transactions).where(eq(transactions.id, pay));
+    const [friends] = await db.select().from(categories).where(eq(categories.slug, "international-transfers.friends"));
+    expect(t).toMatchObject({ categoryId: friends!.id, categorySource: "user", needsReview: false });
+    expect(await repo.setPurpose("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", "home", true)).toBe(0);
   });
 });

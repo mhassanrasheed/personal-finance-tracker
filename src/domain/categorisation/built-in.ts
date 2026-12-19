@@ -57,7 +57,7 @@ export const PROVIDER_CATEGORY: Record<string, string> = {
   medical: "healthcare",
   family: "family-gifts",
   gifts: "family-gifts",
-  charity: "family-gifts",
+  charity: "charity",
   home: "housing",
   fuel: "transport.fuel",
   cash: "cash",

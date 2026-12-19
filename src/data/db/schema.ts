@@ -452,7 +452,7 @@ export const remittances = pgTable("remittances", {
   /** PKR per 1 GBP as quoted by the provider. */
   fxRate: numeric("fx_rate", { precision: 14, scale: 6 }),
   recipientName: text("recipient_name"),
-  purpose: remittancePurposeEnum("purpose").notNull().default("family"),
+  purpose: remittancePurposeEnum("purpose").notNull().default("home"),
   status: remittanceStatusEnum("status").notNull().default("completed"),
   source: text("source").notNull(), // "manual" | "lemfi_statement"
   notes: text("notes"),
