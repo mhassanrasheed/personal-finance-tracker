@@ -3,6 +3,7 @@ import { ChevronLeft, ChevronRight } from "lucide-react";
 import { formatMoney, PageHeader } from "@/components/ui";
 import { type Dashboard, type Period, PERIODS, shiftPeriod } from "@/domain/dashboard";
 import { loadOverview } from "../server/queries";
+import { BiggestPayments } from "./biggest-payments";
 import { CategoryBreakdown } from "./category-breakdown";
 import { periodName, periodTitle } from "./labels";
 import { SpendingTrend } from "./spending-trend";
@@ -49,6 +50,18 @@ export async function OverviewPage({ searchParams }: { searchParams: SearchParam
   return (
     <>
       <PageHeader title="Overview" description="Where your money goes, day by day. Moves between your own accounts and card repayments never count as spending." />
+
+      {dashboard.toReview > 0 && (
+        <Link
+          href="/review"
+          className="mb-4 flex items-center justify-between rounded-2xl border border-amber-200 bg-amber-50 px-4 py-2 text-sm text-amber-900 hover:border-amber-300 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-200"
+        >
+          <span>
+            {dashboard.toReview} transaction{dashboard.toReview === 1 ? "" : "s"} still need{dashboard.toReview === 1 ? "s" : ""} a category, so spending may be filed under Other.
+          </span>
+          <span className="font-medium">Review</span>
+        </Link>
+      )}
 
       <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
         <nav aria-label="Period" className="inline-flex rounded-lg border border-zinc-200 p-0.5 text-sm dark:border-zinc-800">
@@ -100,6 +113,10 @@ export async function OverviewPage({ searchParams }: { searchParams: SearchParam
         <section className={`${card} lg:col-span-2`}>
           <h2 className="mb-4 text-sm font-medium">By category</h2>
           <CategoryBreakdown rows={dashboard.byCategory} month={current.start.slice(0, 7)} />
+        </section>
+        <section className={`${card} lg:col-span-5`}>
+          <h2 className="mb-3 text-sm font-medium">Biggest payments</h2>
+          <BiggestPayments rows={dashboard.biggest} />
         </section>
       </div>
     </>

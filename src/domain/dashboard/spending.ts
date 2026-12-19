@@ -11,6 +11,7 @@ export const TREND_LENGTH: Record<Period, number> = { day: 14, week: 12, month: 
 
 /** A transaction as the dashboard sees it, filed under its top-level category. */
 export interface DashboardRow {
+  id: string;
   /** "YYYY-MM-DD" (UK day). */
   localDate: string;
   /** Signed: money out is negative. */
@@ -18,15 +19,24 @@ export interface DashboardRow {
   kind: TxKind;
   categoryId: string | null;
   categoryName: string | null;
+  /** The top-level category's slug, e.g. "income" or "loans". */
+  categorySlug: string | null;
   /** false for transfers, savings, repayments...: never spending, whatever the kind. */
   categoryIsSpending: boolean | null;
+  description: string;
+  account: string;
 }
 
 /** Port: reads transactions for the dashboard. Implemented in src/data/dashboard. */
 export interface DashboardRepository {
   /** Booked and pending rows (not reversed or replaced) between two days, inclusive. */
   rowsBetween(from: string, to: string): Promise<DashboardRow[]>;
+  /** Transactions still flagged for review. */
+  reviewCount(): Promise<number>;
 }
+
+/** How many of the period's biggest payments the dashboard lists. */
+export const BIGGEST_SHOWN = 5;
 
 export interface PeriodTotals {
   /** First and last day, "YYYY-MM-DD". */
@@ -61,6 +71,9 @@ export interface Dashboard {
   trend: PeriodTotals[];
   /** The current period's spending by category, biggest first. */
   byCategory: CategorySpend[];
+  /** The current period's biggest payments. */
+  biggest: { id: string; localDate: string; spentMinor: number; description: string; account: string; category: string | null }[];
+  toReview: number;
 }
 
 const DAY_MS = 86_400_000;
@@ -94,12 +107,21 @@ export function spendOf(r: Pick<DashboardRow, "kind" | "amountMinor" | "category
   return 0;
 }
 
+/**
+ * Money in: income and interest, but not money filed under a category that isn't income
+ * (a friend paying back a loan, a transfer between your accounts).
+ */
+export function isMoneyIn(r: Pick<DashboardRow, "kind" | "amountMinor" | "categoryIsSpending" | "categorySlug">): boolean {
+  if (!INCOME_KINDS.has(r.kind) || r.amountMinor <= 0) return false;
+  return !(r.categoryIsSpending === false && r.categorySlug !== null && r.categorySlug !== "income");
+}
+
 function totalsFor(rows: readonly DashboardRow[], start: string, end: string): PeriodTotals {
   const t: PeriodTotals = { start, end, spentMinor: 0, inMinor: 0, sentHomeMinor: 0 };
   for (const r of rows) {
     if (r.localDate < start || r.localDate > end) continue;
     t.spentMinor += spendOf(r);
-    if (INCOME_KINDS.has(r.kind) && r.amountMinor > 0) t.inMinor += r.amountMinor;
+    if (isMoneyIn(r)) t.inMinor += r.amountMinor;
     if (REMITTANCE_KINDS.has(r.kind)) t.sentHomeMinor -= r.amountMinor;
   }
   return t;
@@ -113,7 +135,7 @@ export async function loadDashboard(repo: DashboardRepository, period: Period, t
   const currentStart = periodStart(at > today ? today : at, period);
   const firstStart = shiftPeriod(currentStart, period, -(TREND_LENGTH[period] - 1));
   const currentEnd = periodEnd(currentStart, period);
-  const rows = await repo.rowsBetween(firstStart, currentEnd < today ? currentEnd : today);
+  const [rows, toReview] = await Promise.all([repo.rowsBetween(firstStart, currentEnd < today ? currentEnd : today), repo.reviewCount()]);
 
   const trend: PeriodTotals[] = [];
   for (let i = 0; i < TREND_LENGTH[period]; i++) {
@@ -145,5 +167,11 @@ export async function loadDashboard(repo: DashboardRepository, period: Period, t
   const total = positive.reduce((s, c) => s + c.spentMinor, 0);
   const byCategory = positive.map((c) => ({ ...c, share: total > 0 ? c.spentMinor / total : 0 })).sort((a, b) => b.spentMinor - a.spentMinor);
 
-  return { period, current, previous, previousSoFarMinor, trend, byCategory };
+  const biggest = rows
+    .filter((r) => r.localDate >= current.start && r.localDate <= current.end && spendOf(r) > 0)
+    .sort((a, b) => spendOf(b) - spendOf(a) || b.localDate.localeCompare(a.localDate))
+    .slice(0, BIGGEST_SHOWN)
+    .map((r) => ({ id: r.id, localDate: r.localDate, spentMinor: spendOf(r), description: r.description, account: r.account, category: r.categoryName }));
+
+  return { period, current, previous, previousSoFarMinor, trend, byCategory, biggest, toReview };
 }

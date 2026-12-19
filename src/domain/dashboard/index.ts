@@ -1,5 +1,7 @@
 export {
   addDays,
+  BIGGEST_SHOWN,
+  isMoneyIn,
   type CategorySpend,
   type Dashboard,
   type DashboardRepository,

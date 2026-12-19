@@ -50,4 +50,12 @@ describe("DrizzleDashboardRepository (PGlite)", () => {
     ]);
     expect(rows.find((r) => r.amountMinor === -1200)!.categoryId).toBe(eatingOut!.id);
   });
+
+  it("counts rows still to review", async () => {
+    const repo = new DrizzleDashboardRepository(db);
+    await tx(shown, "2030-03-01", -100, "other", { needsReview: true });
+    await tx(shown, "2030-03-01", -100, "other", { needsReview: true, status: "reversed" });
+    await tx(shown, "2030-03-01", -100, "groceries", { needsReview: false });
+    expect(await repo.reviewCount()).toBe(1);
+  });
 });

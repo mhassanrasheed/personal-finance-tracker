@@ -211,8 +211,16 @@ LemFi's statement doesn't show rupees received, so those stay empty unless you a
 - money in (income and interest) and money sent home (remittances);
 - a bar per period for the last 12 months, 12 weeks or 14 days, each opening that period;
 - spending by top-level category (children roll up), each linking to its transactions for that month.
+- the period's 5 biggest payments;
+- a reminder linking to Review while transactions still need a category.
+
+Money in counts income and interest, but not money filed under a category that isn't income, such as a friend paying back a loan (Loans › Paid back to you).
 
 Hidden accounts, reversed rows and rows replaced by a newer copy are left out. Logic: `src/domain/dashboard`; storage: `src/data/dashboard`; page: `src/features/overview`.
+
+### Loans
+
+Loans in the UK have their own category, Loans (not spending), with Money you lent, Paid back to you, Money you borrowed and Paying back a loan, so lending or repaying never shows as spending or income. Loans sent home through LemFi are a remittance purpose (International transfers › Loans).
 
 ### Trips
 

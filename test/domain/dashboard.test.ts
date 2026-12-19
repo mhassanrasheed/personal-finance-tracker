@@ -1,19 +1,36 @@
 import { describe, expect, it } from "vitest";
-import { type DashboardRepository, type DashboardRow, loadDashboard, periodEnd, periodStart, shiftPeriod, spendOf } from "../../src/domain/dashboard";
+import {
+  type DashboardRepository,
+  type DashboardRow,
+  isMoneyIn,
+  loadDashboard,
+  periodEnd,
+  periodStart,
+  shiftPeriod,
+  spendOf,
+} from "../../src/domain/dashboard";
 
+let n = 0;
 const row = (localDate: string, amountMinor: number, p: Partial<DashboardRow> = {}): DashboardRow => ({
+  id: `r${++n}`,
   localDate,
   amountMinor,
   kind: "card_purchase",
   categoryId: "food",
   categoryName: "Groceries",
+  categorySlug: "groceries",
   categoryIsSpending: true,
+  description: "EXAMPLE SHOP",
+  account: "Current",
   ...p,
 });
 
 class FakeRepo implements DashboardRepository {
   calls: [string, string][] = [];
   constructor(private readonly rows: DashboardRow[]) {}
+  async reviewCount() {
+    return 7;
+  }
   async rowsBetween(from: string, to: string) {
     this.calls.push([from, to]);
     return this.rows.filter((r) => r.localDate >= from && r.localDate <= to);
@@ -51,7 +68,8 @@ describe("loadDashboard", () => {
     row("2030-12-10", -2500, { categoryId: "eat", categoryName: "Restaurants" }),
     row("2030-12-11", 500, { kind: "refund", categoryId: "eat", categoryName: "Restaurants" }),
     row("2030-12-12", -700, { categoryId: null, categoryName: null }),
-    row("2030-12-01", 300000, { kind: "income", categoryId: "inc", categoryName: "Income", categoryIsSpending: false }),
+    row("2030-12-01", 300000, { kind: "income", categoryId: "inc", categoryName: "Income", categorySlug: "income", categoryIsSpending: false }),
+    row("2030-12-04", 20000, { kind: "income", categoryId: "loan", categoryName: "Loans", categorySlug: "loans", categoryIsSpending: false }),
     row("2030-12-03", -50000, { kind: "remittance", categoryId: "int", categoryName: "International transfers", categoryIsSpending: false }),
   ];
 
@@ -69,6 +87,12 @@ describe("loadDashboard", () => {
       ["Groceries", 1500, 36],
       ["Not categorised", 700, 17],
     ]);
+    expect(d.biggest.map((b) => [b.localDate, b.spentMinor])).toEqual([
+      ["2030-12-10", 2500],
+      ["2030-12-02", 1500],
+      ["2030-12-12", 700],
+    ]);
+    expect(d.toReview).toBe(7);
   });
 
   it("shows a past period in full, never past today", async () => {
@@ -84,5 +108,14 @@ describe("loadDashboard", () => {
     const week = await loadDashboard(new FakeRepo(rows), "week", "2030-12-12");
     expect(week.current).toMatchObject({ start: "2030-12-09", spentMinor: 2700 });
     expect(week.previousSoFarMinor).toBe(1500); // Mon 2 to Thu 5 Dec
+  });
+});
+
+describe("isMoneyIn", () => {
+  it("counts income, but not a loan paid back or a transfer filed by hand", () => {
+    expect(isMoneyIn(row("2030-01-01", 100, { kind: "income", categorySlug: "income", categoryIsSpending: false }))).toBe(true);
+    expect(isMoneyIn(row("2030-01-01", 100, { kind: "interest_earned", categorySlug: null, categoryIsSpending: null }))).toBe(true);
+    expect(isMoneyIn(row("2030-01-01", 100, { kind: "income", categorySlug: "loans", categoryIsSpending: false }))).toBe(false);
+    expect(isMoneyIn(row("2030-01-01", 100, { kind: "refund" }))).toBe(false);
   });
 });
