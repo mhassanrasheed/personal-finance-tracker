@@ -1,3 +1,4 @@
+export { axisTicks } from "./axis";
 export {
   addDays,
   BIGGEST_SHOWN,

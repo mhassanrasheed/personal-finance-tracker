@@ -47,7 +47,7 @@ export interface PeriodTotals {
   /** Income and interest earned. */
   inMinor: number;
   /** Sent abroad (LemFi). */
-  sentHomeMinor: number;
+  sentAbroadMinor: number;
 }
 
 export interface CategorySpend {
@@ -67,10 +67,14 @@ export interface Dashboard {
    * (e.g. 1 to 19 November when today is 19 December), so the comparison is fair. Otherwise null.
    */
   previousSoFarMinor: number | null;
+  /** The last day counted (today) while the current period is still running, otherwise null. */
+  throughDay: string | null;
   /** Oldest first, ending with the current period. */
   trend: PeriodTotals[];
   /** The current period's spending by category, biggest first. */
   byCategory: CategorySpend[];
+  /** Refunds in categories that came out at zero or less, so not listed: the listed categories less this is the total spent. */
+  unlistedRefundsMinor: number;
   /** The current period's biggest payments. */
   biggest: { id: string; localDate: string; spentMinor: number; description: string; account: string; category: string | null }[];
   toReview: number;
@@ -117,12 +121,12 @@ export function isMoneyIn(r: Pick<DashboardRow, "kind" | "amountMinor" | "catego
 }
 
 function totalsFor(rows: readonly DashboardRow[], start: string, end: string): PeriodTotals {
-  const t: PeriodTotals = { start, end, spentMinor: 0, inMinor: 0, sentHomeMinor: 0 };
+  const t: PeriodTotals = { start, end, spentMinor: 0, inMinor: 0, sentAbroadMinor: 0 };
   for (const r of rows) {
     if (r.localDate < start || r.localDate > end) continue;
     t.spentMinor += spendOf(r);
     if (isMoneyIn(r)) t.inMinor += r.amountMinor;
-    if (REMITTANCE_KINDS.has(r.kind)) t.sentHomeMinor -= r.amountMinor;
+    if (REMITTANCE_KINDS.has(r.kind)) t.sentAbroadMinor -= r.amountMinor;
   }
   return t;
 }
@@ -145,6 +149,8 @@ export async function loadDashboard(repo: DashboardRepository, period: Period, t
   const current = trend[trend.length - 1]!;
   const previous = trend[trend.length - 2]!;
 
+  const throughDay = currentStart <= today && currentEnd >= today ? today : null;
+
   // A period still running is compared with the same number of days of the one before.
   let previousSoFarMinor: number | null = null;
   if (period !== "day" && currentEnd > today && currentStart <= today) {
@@ -165,6 +171,7 @@ export async function loadDashboard(repo: DashboardRepository, period: Period, t
   }
   const positive = [...byId.values()].filter((c) => c.spentMinor > 0);
   const total = positive.reduce((s, c) => s + c.spentMinor, 0);
+  const unlistedRefundsMinor = total - current.spentMinor;
   const byCategory = positive.map((c) => ({ ...c, share: total > 0 ? c.spentMinor / total : 0 })).sort((a, b) => b.spentMinor - a.spentMinor);
 
   const biggest = rows
@@ -173,5 +180,5 @@ export async function loadDashboard(repo: DashboardRepository, period: Period, t
     .slice(0, BIGGEST_SHOWN)
     .map((r) => ({ id: r.id, localDate: r.localDate, spentMinor: spendOf(r), description: r.description, account: r.account, category: r.categoryName }));
 
-  return { period, current, previous, previousSoFarMinor, trend, byCategory, biggest, toReview };
+  return { period, current, previous, previousSoFarMinor, throughDay, trend, byCategory, unlistedRefundsMinor, biggest, toReview };
 }

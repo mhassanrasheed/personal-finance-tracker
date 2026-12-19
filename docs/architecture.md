@@ -209,9 +209,9 @@ LemFi's statement doesn't show rupees received, so those stay empty unless you a
 **Built (Milestone 3):** the Overview page (`/`) shows a day, week (Monday to Sunday) or month, today's by default, with arrows to step back and forward (`?period=day|week|month&at=YYYY-MM-DD`). Spending counts the spending kinds (purchases, direct debits, payments, cash, fees, interest) less refunds, and never a row filed under a non-spending category (transfers, savings, repayments, international transfers), so a transfer the classifier missed but you filed as a transfer is left out. The page shows:
 
 - what you spent, compared with the period before; while a period is still running, with the period before up to the same day (1 to 19 November against 1 to 19 December);
-- money in (income and interest) and money sent home (remittances);
-- a bar per period for the last 12 months, 12 weeks or 14 days, each opening that period;
-- spending by top-level category (children roll up), each linking to its transactions for that month.
+- money in (income and interest) and money sent abroad (remittances);
+- a bar per period for the last 12 months, 12 weeks or 14 days, each opening that period, with the running one striped, and the same figures as a table;
+- spending by top-level category (children roll up), each linking to its transactions for that month, adding up to the total spent (refunds in categories that came out at zero or less get a line of their own);
 - the period's 5 biggest payments;
 - a reminder linking to Review while transactions still need a category.
 

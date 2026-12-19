@@ -17,6 +17,5 @@ export async function loadOverview(params: SearchParams) {
   const period: Period = isPeriod(p) ? p : "month";
   const at = first(params.at);
   const today = todayUk();
-  const dashboard = await loadDashboard(new DrizzleDashboardRepository(getDb()), period, today, at && DAY.test(at) && !Number.isNaN(Date.parse(at)) ? at : today);
-  return { dashboard, today };
+  return { dashboard: await loadDashboard(new DrizzleDashboardRepository(getDb()), period, today, at && DAY.test(at) && !Number.isNaN(Date.parse(at)) ? at : today) };
 }

@@ -16,6 +16,7 @@
   --raised: #f1f1f2;
   --line: #e4e4e6;
   --line-strong: #c6c6ca;
+  --bar: #8e8e96;
 
   --ink: #171717;
   --secondary: #525256;
@@ -41,6 +42,7 @@
   --raised: #232325;
   --line: #2b2b2e;
   --line-strong: #46464b;
+  --bar: #6c6c74;
 
   --ink: #ededed;
   --secondary: #b0b0b5;
@@ -67,6 +69,8 @@
   --color-raised: var(--raised);
   --color-line: var(--line);
   --color-line-strong: var(--line-strong);
+  /* Chart bars that are not the one being looked at (that one is the accent). */
+  --color-bar: var(--bar);
 
   --color-ink: var(--ink);
   --color-secondary: var(--secondary);

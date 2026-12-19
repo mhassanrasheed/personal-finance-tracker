@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   type DashboardRepository,
   type DashboardRow,
+  axisTicks,
   isMoneyIn,
   loadDashboard,
   periodEnd,
@@ -77,7 +78,7 @@ describe("loadDashboard", () => {
     const repo = new FakeRepo(rows);
     const d = await loadDashboard(repo, "month", "2030-12-19");
     expect(repo.calls).toEqual([["2030-01-01", "2030-12-19"]]);
-    expect(d.current).toEqual({ start: "2030-12-01", end: "2030-12-31", spentMinor: 4200, inMinor: 300000, sentHomeMinor: 50000 });
+    expect(d.current).toEqual({ start: "2030-12-01", end: "2030-12-31", spentMinor: 4200, inMinor: 300000, sentAbroadMinor: 50000 });
     expect(d.previous.spentMinor).toBe(11000);
     expect(d.previousSoFarMinor).toBe(2000);
     expect(d.trend).toHaveLength(12);
@@ -117,5 +118,42 @@ describe("isMoneyIn", () => {
     expect(isMoneyIn(row("2030-01-01", 100, { kind: "interest_earned", categorySlug: null, categoryIsSpending: null }))).toBe(true);
     expect(isMoneyIn(row("2030-01-01", 100, { kind: "income", categorySlug: "loans", categoryIsSpending: false }))).toBe(false);
     expect(isMoneyIn(row("2030-01-01", 100, { kind: "refund" }))).toBe(false);
+  });
+});
+
+describe("the period in progress", () => {
+  const rows = [row("2030-12-02", -1500), row("2030-12-10", 400, { kind: "refund", categoryId: "eat", categoryName: "Restaurants" })];
+
+  it("says how far it has got, and nothing for a finished period", async () => {
+    expect((await loadDashboard(new FakeRepo(rows), "month", "2030-12-19")).throughDay).toBe("2030-12-19");
+    expect((await loadDashboard(new FakeRepo(rows), "month", "2030-12-31")).throughDay).toBe("2030-12-31");
+    expect((await loadDashboard(new FakeRepo(rows), "day", "2030-12-19")).throughDay).toBe("2030-12-19");
+    expect((await loadDashboard(new FakeRepo(rows), "month", "2031-01-01", "2030-12-05")).throughDay).toBeNull();
+  });
+
+  it("accounts for refunds in categories too small to list, so the categories add up to the total", async () => {
+    const d = await loadDashboard(new FakeRepo(rows), "month", "2030-12-19");
+    expect(d.byCategory.map((c) => c.spentMinor)).toEqual([1500]);
+    expect(d.unlistedRefundsMinor).toBe(400);
+    expect(d.current.spentMinor).toBe(1500 - 400);
+  });
+});
+
+describe("axisTicks", () => {
+  it("goes from zero to at least the biggest value in round steps", () => {
+    expect(axisTicks(210_000)).toEqual([0, 50_000, 100_000, 150_000, 200_000, 250_000]);
+    expect(axisTicks(100_000)).toEqual([0, 20_000, 40_000, 60_000, 80_000, 100_000]);
+    expect(axisTicks(4_200)).toEqual([0, 1_000, 2_000, 3_000, 4_000, 5_000]);
+  });
+
+  it("uses whole pounds and few steps at any size", () => {
+    for (const max of [0, 1, 99, 100, 750, 1_234, 9_999, 45_678, 1_234_567, 98_765_432]) {
+      const ticks = axisTicks(max);
+      expect(ticks[0]).toBe(0);
+      expect(ticks.at(-1)!).toBeGreaterThanOrEqual(max);
+      expect(ticks.length).toBeGreaterThanOrEqual(2);
+      expect(ticks.length).toBeLessThanOrEqual(6);
+      expect(ticks.every((t) => t % 100 === 0)).toBe(true);
+    }
   });
 });
