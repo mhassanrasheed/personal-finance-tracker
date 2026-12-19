@@ -182,7 +182,7 @@ Every link can be confirmed or broken by you in the UI, and a broken link become
 
 When transfer pairing changes a row's kind, its automatic category is cleared so it is worked out again. `npm run classify -- --redo` re-runs everything automatic.
 
-**Learning from corrections:** when you change a category, the app offers "apply to all from this merchant". Accepting creates a user rule and re-categorises past rows that weren't set by hand.
+**Review page (Milestone 3, batch 4a):** `/review` lists every `needs_review` row, grouped by merchant (rows with no merchant stand alone), biggest groups first. One choice of category, and optionally type, files the whole group as your own (`user`). With "Always file this shop here" ticked, it also saves one user rule for that merchant (priority 10, ahead of built-in and learned rules), sets the merchant's default category, and re-runs the categoriser with redo so the shop's other automatic rows follow. Logic: `src/domain/review`; storage: `src/data/review`; page: `src/features/review`.
 
 **AI review files:** the Review page exports all `needs_review` rows to a JSON file (`src/domain/categorisation/ai-review-format.ts`). The file includes the allowed category slugs and instructions, so you only need to ask the assistant to "categorise this file". Importing the result applies each answer, creates learned rules for answers with `createRule: true`, and stores any insights. Answers below 0.8 confidence stay flagged. An API-based categoriser can later use the same request and response shapes.
 
