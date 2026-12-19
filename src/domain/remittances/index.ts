@@ -13,10 +13,14 @@ export {
   type RemittanceInput,
   RemittanceInputError,
   type RemittanceRepository,
+  type RemittanceTotals,
   summariseRemittances,
   totalPaidMinor,
   type WaitingPayment,
+  type YearToDate,
+  yearToDate,
 } from "./remittance";
+export { groupHistory, type HistoryYear, parseRemittanceView, RECENT_TRANSFERS, remittanceHref, type RemittanceView, TOTALS_BY, type TotalsBy } from "./view";
 export {
   chooseFunding,
   type FundingCandidate,

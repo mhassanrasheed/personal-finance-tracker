@@ -1,5 +1,4 @@
-import Link from "next/link";
-import { formatMoney } from "@/components/ui";
+import { formatMoney, LedgerTotal, ShareRow } from "@/components/ui";
 import type { MonthBudgets } from "@/domain/budgets";
 import type { CategorySpend } from "@/domain/dashboard";
 import { CompactBudgetStatus } from "@/features/budgets";
@@ -30,34 +29,21 @@ export function CategoryBreakdown({
     <>
       <ul className="space-y-1 text-sm">
         {rows.map((c) => {
-          const share = `${Math.round(c.share * 100)}%`;
           const budget = c.categoryId ? budgetOf.get(c.categoryId) : undefined;
-          const content = (
-            <>
-              <span className="flex items-baseline gap-3">
-                <span className="min-w-0 flex-1 truncate">{c.name}</span>
-                <span className="w-10 shrink-0 text-right text-xs text-muted tabular-nums">{share}</span>
-                <span className="min-w-20 shrink-0 text-right tabular-nums">{formatMoney(c.spentMinor)}</span>
-              </span>
-              <span className="mt-1 block h-1 rounded-full bg-raised">
-                <span className="block h-full min-w-1 rounded-full bg-bar" style={{ width: `${c.share * 100}%` }} />
-              </span>
-              {budget && (
-                <span className="mt-1.5 block">
-                  <CompactBudgetStatus progress={budget} running={running} />
-                </span>
-              )}
-            </>
-          );
           return (
             <li key={c.categoryId ?? "none"}>
-              {c.categoryId ? (
-                <Link href={`/transactions?month=${month}&type=spending&category=${c.categoryId}`} className="block rounded-lg py-1.5 transition-colors hover:text-accent">
-                  {content}
-                </Link>
-              ) : (
-                <div className="py-1.5">{content}</div>
-              )}
+              <ShareRow
+                label={c.name}
+                share={c.share}
+                minor={c.spentMinor}
+                href={c.categoryId ? `/transactions?month=${month}&type=spending&category=${c.categoryId}` : undefined}
+              >
+                {budget && (
+                  <span className="mt-1.5 block">
+                    <CompactBudgetStatus progress={budget} running={running} />
+                  </span>
+                )}
+              </ShareRow>
             </li>
           );
         })}
@@ -69,11 +55,7 @@ export function CategoryBreakdown({
             <dd className="tabular-nums">{formatMoney(-unlistedRefundsMinor)}</dd>
           </div>
         )}
-        {/* A ledger total: one rule above, two below. */}
-        <div className="flex justify-between gap-3 border-t border-b-3 border-double border-t-ink border-b-ink py-2 font-medium [border-top-style:solid]">
-          <dt>Total spent</dt>
-          <dd className="tabular-nums">{formatMoney(totalMinor)}</dd>
-        </div>
+        <LedgerTotal label="Total spent" value={formatMoney(totalMinor)} />
       </dl>
     </>
   );

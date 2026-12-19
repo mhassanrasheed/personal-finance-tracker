@@ -1,5 +1,4 @@
-import Link from "next/link";
-import { PeriodStepper } from "@/components/ui";
+import { PeriodStepper, SwitchLinks } from "@/components/ui";
 import { type Period, PERIODS, shiftPeriod } from "@/domain/dashboard";
 import { periodTitle } from "./labels";
 
@@ -18,18 +17,7 @@ export function PeriodControls({ period, start, end, running }: { period: Period
         previousHref={overviewHref(period, shiftPeriod(start, period, -1))}
         nextHref={running ? undefined : overviewHref(period, shiftPeriod(start, period, 1))}
       />
-      <nav aria-label="Period" className="inline-flex gap-0.5 rounded-lg border border-line bg-surface p-0.5 text-sm">
-        {PERIODS.map((p) => (
-          <Link
-            key={p}
-            href={overviewHref(p)}
-            aria-current={p === period ? "page" : undefined}
-            className={`flex h-9 items-center rounded-md px-4 transition-colors md:h-8 ${p === period ? "bg-raised font-medium text-ink" : "text-secondary hover:text-ink"}`}
-          >
-            {PERIOD_LABELS[p]}
-          </Link>
-        ))}
-      </nav>
+      <SwitchLinks label="Period" options={PERIODS.map((p) => ({ href: overviewHref(p), label: PERIOD_LABELS[p], current: p === period }))} />
     </div>
   );
 }

@@ -18,6 +18,9 @@ import {
   type Trip,
   TripInputError,
   viewTripRows,
+  groupTripsByYear,
+  shareOf,
+  tripDayTotals,
   type TripRepository,
   type TripRow,
 } from "../../src/domain/trips";
@@ -289,5 +292,32 @@ describe("subscriptions", () => {
     expect(isLeftOutOfTrips({ categorySlug: "subscriptions.streaming" })).toBe(true);
     expect(isLeftOutOfTrips({ categorySlug: "travel" })).toBe(false);
     expect(isLeftOutOfTrips({ categorySlug: null })).toBe(false);
+  });
+});
+
+describe("trip totals", () => {
+  const overview = (id: string, startDate: string, endDate: string, days: number, spentMinor: number) => ({ trip: { id, name: id, startDate, endDate }, days, spentMinor, countries: [] });
+
+  it("adds trips up by the year they started in, newest first", () => {
+    const years = groupTripsByYear([overview("c", "2030-12-28", "2031-01-06", 10, 5000), overview("b", "2030-04-01", "2030-04-10", 10, 1000), overview("a", "2029-12-01", "2029-12-20", 20, 4000)]);
+    expect(years.map((y) => [y.year, y.trips.map((t) => t.trip.id), y.days, y.spentMinor, y.perDayMinor])).toEqual([
+      ["2030", ["c", "b"], 20, 6000, 300],
+      ["2029", ["a"], 20, 4000, 200],
+    ]);
+  });
+
+  it("keeps shares between 0 and 1 when refunds are larger than spending", () => {
+    expect(shareOf(25, 100)).toBe(0.25);
+    expect(shareOf(-25, 100)).toBe(0);
+    expect(shareOf(150, 100)).toBe(1);
+    expect(shareOf(10, 0)).toBe(0);
+  });
+
+  it("totals each day, refunds taken off", () => {
+    const rows = [row({ localDate: "2030-12-05", amountMinor: -900 }), row({ localDate: "2030-12-05", amountMinor: 400, kind: "refund" }), row({ localDate: "2030-12-04", amountMinor: -100 })];
+    expect(tripDayTotals(rows)).toEqual([
+      { day: "2030-12-05", totalMinor: -500, count: 2 },
+      { day: "2030-12-04", totalMinor: -100, count: 1 },
+    ]);
   });
 });

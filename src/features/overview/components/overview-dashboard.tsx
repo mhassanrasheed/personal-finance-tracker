@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Card, formatMoney } from "@/components/ui";
+import { Card, formatMoney, LeadFigure, SideFigure, SideFigures } from "@/components/ui";
 import type { MonthBudgets } from "@/domain/budgets";
 import type { Dashboard } from "@/domain/dashboard";
 import { BudgetSummary } from "@/features/budgets";
@@ -36,18 +36,6 @@ function Comparison({ dashboard }: { dashboard: Dashboard }) {
   );
 }
 
-function SideFigure({ label, minor, children }: { label: string; minor: number; children?: React.ReactNode }) {
-  return (
-    <div>
-      <dt className="text-sm text-muted">{label}</dt>
-      <dd>
-        <span className="mt-1 block text-xl font-medium">{formatMoney(minor)}</span>
-        {children}
-      </dd>
-    </div>
-  );
-}
-
 /** Everything on the Overview that follows the chosen period. `budgets` is null for a day or week. */
 export function OverviewDashboard({ dashboard, budgets }: { dashboard: Dashboard; budgets: MonthBudgets | null }) {
   const { period, current, throughDay } = dashboard;
@@ -59,19 +47,17 @@ export function OverviewDashboard({ dashboard, budgets }: { dashboard: Dashboard
 
       <Card className="sm:p-6">
         <div className="flex flex-wrap items-start justify-between gap-x-12 gap-y-6">
-          <div>
-            <p className="text-sm text-secondary">{running ? `Spent ${periodName(period, true).current}` : "Spent"}</p>
-            <p className="mt-1 text-5xl leading-none font-medium tracking-tight">{formatMoney(current.spentMinor)}</p>
+          <LeadFigure label={running ? `Spent ${periodName(period, true).current}` : "Spent"} minor={current.spentMinor}>
             <Comparison dashboard={dashboard} />
-          </div>
-          <dl className="grid w-full grid-cols-2 gap-x-8 border-t border-line pt-4 sm:w-auto sm:border-t-0 sm:pt-0">
-            <SideFigure label="Money in" minor={current.inMinor} />
-            <SideFigure label="Sent abroad" minor={current.sentAbroadMinor}>
+          </LeadFigure>
+          <SideFigures>
+            <SideFigure label="Money in" value={formatMoney(current.inMinor)} />
+            <SideFigure label="Sent abroad" value={formatMoney(current.sentAbroadMinor)}>
               <Link href="/remittances" className="mt-1 inline-block text-sm text-accent hover:underline">
                 Remittances
               </Link>
             </SideFigure>
-          </dl>
+          </SideFigures>
         </div>
         {budgets?.total && (
           <div className="mt-6 border-t border-line pt-5">

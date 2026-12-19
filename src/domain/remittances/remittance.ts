@@ -163,6 +163,8 @@ export interface PeriodTotal {
   feeMinor: number;
   /** Rupees received, over the transfers where you entered them. */
   receivedMinor: number;
+  /** How many of the transfers have the rupees entered. */
+  receivedCount: number;
   /** Rupees per pound, fee included, over the transfers with rupees entered; null if none. */
   effectiveRate: number | null;
 }
@@ -171,12 +173,13 @@ function totals(rows: readonly Remittance[], keyOf: (r: Remittance) => string): 
   const map = new Map<string, PeriodTotal & { ratedPaid: number }>();
   for (const r of rows) {
     const key = keyOf(r);
-    const t = map.get(key) ?? { key, count: 0, paidMinor: 0, feeMinor: 0, receivedMinor: 0, effectiveRate: null, ratedPaid: 0 };
+    const t = map.get(key) ?? { key, count: 0, paidMinor: 0, feeMinor: 0, receivedMinor: 0, receivedCount: 0, effectiveRate: null, ratedPaid: 0 };
     t.count += 1;
     t.paidMinor += totalPaidMinor(r);
     t.feeMinor += r.feeMinor;
     if (r.receiveAmountMinor !== null) {
       t.receivedMinor += r.receiveAmountMinor;
+      t.receivedCount += 1;
       t.ratedPaid += totalPaidMinor(r);
     }
     map.set(key, t);
@@ -186,11 +189,44 @@ function totals(rows: readonly Remittance[], keyOf: (r: Remittance) => string): 
     .sort((a, b) => b.key.localeCompare(a.key));
 }
 
+export interface RemittanceTotals {
+  byYear: PeriodTotal[];
+  byMonth: PeriodTotal[];
+  byPurpose: PeriodTotal[];
+  /** Every transfer; null when there are none. */
+  all: PeriodTotal | null;
+}
+
 /** Totals by year, by month (newest first) and by purpose (largest first). */
-export function summariseRemittances(rows: readonly Remittance[]): { byYear: PeriodTotal[]; byMonth: PeriodTotal[]; byPurpose: PeriodTotal[] } {
+export function summariseRemittances(rows: readonly Remittance[]): RemittanceTotals {
   return {
     byYear: totals(rows, (r) => r.sentOn.slice(0, 4)),
     byMonth: totals(rows, (r) => r.sentOn.slice(0, 7)),
     byPurpose: totals(rows, (r) => r.purpose).sort((a, b) => b.paidMinor - a.paidMinor),
+    all: totals(rows, () => "all")[0] ?? null,
+  };
+}
+
+export interface YearToDate {
+  year: string;
+  /** This year's totals; null when nothing has been sent yet. */
+  current: PeriodTotal | null;
+  /** Sent last year up to the same day. */
+  previousSoFarMinor: number;
+  /** Sent in all of last year. */
+  previousMinor: number;
+}
+
+/** What you sent this year, against last year up to the same day. */
+export function yearToDate(rows: readonly Remittance[], today: string): YearToDate {
+  const year = today.slice(0, 4);
+  const previousYear = String(Number(year) - 1);
+  const sent = (list: readonly Remittance[]) => list.reduce((sum, r) => sum + totalPaidMinor(r), 0);
+  const previous = rows.filter((r) => r.sentOn.startsWith(previousYear));
+  return {
+    year,
+    current: totals(rows.filter((r) => r.sentOn.startsWith(year)), () => year)[0] ?? null,
+    previousSoFarMinor: sent(previous.filter((r) => r.sentOn.slice(5) <= today.slice(5))),
+    previousMinor: sent(previous),
   };
 }

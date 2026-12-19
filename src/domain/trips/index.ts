@@ -1,5 +1,6 @@
 export { countryName, countryOfCurrency, EURO_AREA, normaliseCountry, placeOf } from "./country";
 export { autoTripId, detectTrips, isAutoTripId, MAX_GAP_DAYS, mergeTrips, MIN_PAYMENTS } from "./detect";
+export { groupTripsByYear, shareOf, tripDayTotals, type TripYear } from "./totals";
 export {
   type Breakdown,
   type CountryBreakdown,

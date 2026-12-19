@@ -72,14 +72,14 @@ export interface CategoryFilterOption {
   label: string;
 }
 
-export interface DayGroup extends DayTotal {
-  items: TransactionListItem[];
+export interface DayGroup<T = TransactionListItem> extends DayTotal {
+  items: T[];
 }
 
 /** Puts a page's rows under their days, keeping the order. `count` can be more than the rows listed, as a day may run over two pages. */
-export function groupByDay(items: readonly TransactionListItem[], days: readonly DayTotal[]): DayGroup[] {
-  const groups = new Map(days.map((d) => [d.day, { ...d, items: [] as TransactionListItem[] }]));
-  const order: DayGroup[] = [];
+export function groupByDay<T extends { localDate: string }>(items: readonly T[], days: readonly DayTotal[]): DayGroup<T>[] {
+  const groups = new Map(days.map((d) => [d.day, { ...d, items: [] as T[] }]));
+  const order: DayGroup<T>[] = [];
   for (const t of items) {
     const group = groups.get(t.localDate);
     if (!group) continue;
