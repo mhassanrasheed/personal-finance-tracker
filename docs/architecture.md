@@ -203,6 +203,17 @@ LemFi's statement doesn't show rupees received, so those stay empty unless you a
 
 **Purposes (Milestone 3, batch 7):** every transfer has a purpose: Home expenses, Investment, Friends, Loans, Gifts, Charity or Other (Other also means not sorted yet). You can change it on the Remittances page for one transfer or for every transfer to the same person (names compared ignoring case). Transfers imported later take the purpose of your latest transfer to the same person. A transfer's bank payment is filed under the matching child of International transfers (Other stays on the parent), and a purpose you chose counts as a category set by you, so re-running the categoriser leaves it alone. The page totals transfers by purpose as well as by year and month. Migration 0005 renames the old purposes (family → home, savings → investment) and their categories; 0006 adds Charity. `npm run db:seed` adds the Friends, Loans and Charity categories, plus a Charity and donations spending category (Monzo's "charity" category maps to it).
 
+### Overview dashboard
+
+**Built (Milestone 3):** the Overview page (`/`) shows a day, week (Monday to Sunday) or month, today's by default, with arrows to step back and forward (`?period=day|week|month&at=YYYY-MM-DD`). Spending counts the spending kinds (purchases, direct debits, payments, cash, fees, interest) less refunds, and never a row filed under a non-spending category (transfers, savings, repayments, international transfers), so a transfer the classifier missed but you filed as a transfer is left out. The page shows:
+
+- what you spent, compared with the period before; while a period is still running, with the period before up to the same day (1 to 19 November against 1 to 19 December);
+- money in (income and interest) and money sent home (remittances);
+- a bar per period for the last 12 months, 12 weeks or 14 days, each opening that period;
+- spending by top-level category (children roll up), each linking to its transactions for that month.
+
+Hidden accounts, reversed rows and rows replaced by a newer copy are left out. Logic: `src/domain/dashboard`; storage: `src/data/dashboard`; page: `src/features/overview`.
+
 ### Trips
 
 **Built (Milestone 3):** `/trips` finds trips automatically: runs of card payments and cash withdrawals abroad no more than 7 days apart, with at least 3 payments on 2 or more days (or a cash withdrawal), named by country and month ("Pakistan, Dec 2026"). Detected trips aren't stored; saving one with your own name or dates makes it yours, and your trips replace any detected trip they overlap. You can also add a trip by hand. A trip's total counts spending (purchases, cash, fees, less refunds) made outside the UK in those dates, so pound bills paid at home are left out and shown separately. Where a payment was made comes from:

@@ -1,0 +1,149 @@
+import type { TxKind } from "../model/values";
+import { INCOME_KINDS, REMITTANCE_KINDS, SPENDING_KINDS, SPENDING_OFFSET_KINDS } from "../transactions/kinds";
+
+/** How the dashboard groups days. Weeks start on Monday. */
+export const PERIODS = ["day", "week", "month"] as const;
+export type Period = (typeof PERIODS)[number];
+export const isPeriod = (v: unknown): v is Period => (PERIODS as readonly unknown[]).includes(v);
+
+/** How many periods the trend shows, current one included. */
+export const TREND_LENGTH: Record<Period, number> = { day: 14, week: 12, month: 12 };
+
+/** A transaction as the dashboard sees it, filed under its top-level category. */
+export interface DashboardRow {
+  /** "YYYY-MM-DD" (UK day). */
+  localDate: string;
+  /** Signed: money out is negative. */
+  amountMinor: number;
+  kind: TxKind;
+  categoryId: string | null;
+  categoryName: string | null;
+  /** false for transfers, savings, repayments...: never spending, whatever the kind. */
+  categoryIsSpending: boolean | null;
+}
+
+/** Port: reads transactions for the dashboard. Implemented in src/data/dashboard. */
+export interface DashboardRepository {
+  /** Booked and pending rows (not reversed or replaced) between two days, inclusive. */
+  rowsBetween(from: string, to: string): Promise<DashboardRow[]>;
+}
+
+export interface PeriodTotals {
+  /** First and last day, "YYYY-MM-DD". */
+  start: string;
+  end: string;
+  /** Spending less refunds. */
+  spentMinor: number;
+  /** Income and interest earned. */
+  inMinor: number;
+  /** Sent abroad (LemFi). */
+  sentHomeMinor: number;
+}
+
+export interface CategorySpend {
+  categoryId: string | null;
+  name: string;
+  spentMinor: number;
+  /** Share of the period's spending, 0 to 1. */
+  share: number;
+}
+
+export interface Dashboard {
+  period: Period;
+  current: PeriodTotals;
+  previous: PeriodTotals;
+  /**
+   * When the current period is still running: spending in the previous period up to the same point
+   * (e.g. 1 to 19 November when today is 19 December), so the comparison is fair. Otherwise null.
+   */
+  previousSoFarMinor: number | null;
+  /** Oldest first, ending with the current period. */
+  trend: PeriodTotals[];
+  /** The current period's spending by category, biggest first. */
+  byCategory: CategorySpend[];
+}
+
+const DAY_MS = 86_400_000;
+const toNum = (d: string) => Date.parse(`${d}T00:00:00Z`) / DAY_MS;
+const toDay = (n: number) => new Date(n * DAY_MS).toISOString().slice(0, 10);
+export const addDays = (d: string, n: number) => toDay(toNum(d) + n);
+
+/** First day of the period containing a day. */
+export function periodStart(day: string, period: Period): string {
+  if (period === "day") return day;
+  if (period === "month") return `${day.slice(0, 7)}-01`;
+  const weekday = (new Date(`${day}T00:00:00Z`).getUTCDay() + 6) % 7; // Monday = 0
+  return addDays(day, -weekday);
+}
+
+/** The start of the period `n` periods after (or before, if negative) the one starting on `start`. */
+export function shiftPeriod(start: string, period: Period, n: number): string {
+  if (period === "day") return addDays(start, n);
+  if (period === "week") return addDays(start, 7 * n);
+  const [y, m] = start.split("-").map(Number) as [number, number];
+  const d = new Date(Date.UTC(y, m - 1 + n, 1));
+  return d.toISOString().slice(0, 10);
+}
+
+export const periodEnd = (start: string, period: Period) => addDays(shiftPeriod(start, period, 1), -1);
+
+/** What a row adds to spending: purchases count, refunds take away; anything else is 0. */
+export function spendOf(r: Pick<DashboardRow, "kind" | "amountMinor" | "categoryIsSpending">): number {
+  if (r.categoryIsSpending === false) return 0;
+  if (SPENDING_KINDS.has(r.kind) || SPENDING_OFFSET_KINDS.has(r.kind)) return -r.amountMinor;
+  return 0;
+}
+
+function totalsFor(rows: readonly DashboardRow[], start: string, end: string): PeriodTotals {
+  const t: PeriodTotals = { start, end, spentMinor: 0, inMinor: 0, sentHomeMinor: 0 };
+  for (const r of rows) {
+    if (r.localDate < start || r.localDate > end) continue;
+    t.spentMinor += spendOf(r);
+    if (INCOME_KINDS.has(r.kind) && r.amountMinor > 0) t.inMinor += r.amountMinor;
+    if (REMITTANCE_KINDS.has(r.kind)) t.sentHomeMinor -= r.amountMinor;
+  }
+  return t;
+}
+
+/**
+ * Builds the dashboard for the period containing `at` (today if not given), never looking past today.
+ * One read covers the whole trend.
+ */
+export async function loadDashboard(repo: DashboardRepository, period: Period, today: string, at: string = today): Promise<Dashboard> {
+  const currentStart = periodStart(at > today ? today : at, period);
+  const firstStart = shiftPeriod(currentStart, period, -(TREND_LENGTH[period] - 1));
+  const currentEnd = periodEnd(currentStart, period);
+  const rows = await repo.rowsBetween(firstStart, currentEnd < today ? currentEnd : today);
+
+  const trend: PeriodTotals[] = [];
+  for (let i = 0; i < TREND_LENGTH[period]; i++) {
+    const start = shiftPeriod(firstStart, period, i);
+    trend.push(totalsFor(rows, start, periodEnd(start, period)));
+  }
+  const current = trend[trend.length - 1]!;
+  const previous = trend[trend.length - 2]!;
+
+  // A period still running is compared with the same number of days of the one before.
+  let previousSoFarMinor: number | null = null;
+  if (period !== "day" && currentEnd > today && currentStart <= today) {
+    const elapsed = toNum(today) - toNum(currentStart);
+    const cut = addDays(previous.start, elapsed);
+    previousSoFarMinor = totalsFor(rows, previous.start, cut < previous.end ? cut : previous.end).spentMinor;
+  }
+
+  const byId = new Map<string, CategorySpend>();
+  for (const r of rows) {
+    if (r.localDate < current.start || r.localDate > current.end) continue;
+    const spend = spendOf(r);
+    if (spend === 0) continue;
+    const key = r.categoryId ?? "";
+    const c = byId.get(key) ?? { categoryId: r.categoryId, name: r.categoryName ?? "Not categorised", spentMinor: 0, share: 0 };
+    c.spentMinor += spend;
+    byId.set(key, c);
+  }
+  const positive = [...byId.values()].filter((c) => c.spentMinor > 0);
+  const total = positive.reduce((s, c) => s + c.spentMinor, 0);
+  const byCategory = positive.map((c) => ({ ...c, share: total > 0 ? c.spentMinor / total : 0 })).sort((a, b) => b.spentMinor - a.spentMinor);
+
+  return { period, current, previous, previousSoFarMinor, trend, byCategory };
+}
