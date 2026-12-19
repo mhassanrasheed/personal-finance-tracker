@@ -45,7 +45,7 @@ function score(out: TransferLeg, inn: TransferLeg): number {
 }
 
 /** What the pair is, decided by where the money went. */
-function typeOf(inn: TransferLeg): { linkType: LinkType; kind: TxKind } {
+export function typeOf(inn: Pick<TransferLeg, "accountType" | "isLiability">): { linkType: LinkType; kind: TxKind } {
   if (inn.accountType === "flex") return { linkType: "flex_repayment", kind: "flex_repayment" };
   if (inn.isLiability || inn.accountType === "credit_card") return { linkType: "card_repayment", kind: "card_repayment" };
   if (inn.accountType === "pot" || inn.accountType === "savings") return { linkType: "savings_transfer", kind: "savings_transfer" };
