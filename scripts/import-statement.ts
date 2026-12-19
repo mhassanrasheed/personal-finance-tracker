@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
-import { createDatabase, DrizzleClassificationRepository, DrizzleImportRepository, readCsvStatement, UnsupportedStatementError } from "../src/data";
+import { createDatabase, DrizzleClassificationRepository, DrizzleTransferRepository, DrizzleImportRepository, readCsvStatement, UnsupportedStatementError } from "../src/data";
 import { classifyTransactions } from "../src/domain/classification";
+import { linkTransfers } from "../src/domain/transfers";
 import { importStatement } from "../src/domain/importing";
 import { loadEnv } from "./load-env";
 
@@ -31,6 +32,7 @@ try {
     }
   }
   await classifyTransactions(new DrizzleClassificationRepository(db));
+  await linkTransfers(new DrizzleTransferRepository(db));
 } finally {
   await close();
 }

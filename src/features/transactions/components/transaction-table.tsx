@@ -25,6 +25,7 @@ export function TransactionTable({ items }: { items: TransactionListItem[] }) {
                 <div className="font-medium text-zinc-900 dark:text-zinc-100">{t.description}</div>
                 <div className="text-xs text-zinc-500">
                   {KIND_LABELS[t.kind]}
+                  {t.linkedAccountName ? ` ${t.amountMinor < 0 ? "to" : "from"} ${t.linkedAccountName}` : ""}
                   {t.counterparty && t.counterparty !== t.description ? ` · ${t.counterparty}` : ""}
                 </div>
               </td>

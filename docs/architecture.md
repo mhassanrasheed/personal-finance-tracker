@@ -156,7 +156,9 @@ Code: `src/data/importers/` (formats, reader, repository) and `src/domain/import
 
 ## 5. Transfer and repayment detection
 
-Run after each sync over the last 10 days of unlinked rows:
+**Built (Milestone 3, batch 2):** `src/domain/transfers` pairs money leaving one of your accounts with the same amount, in the same currency, arriving in a different account within 3 days. Only transfer-like kinds take part (payments, standing orders, repayments, internal transfers, income and unsorted rows; never purchases, bills or refunds). Score: 0.85 same day, 0.8 one day, 0.7 two days, 0.6 three days, plus 0.1 for each leg already typed as a transfer or repayment; pairs under 0.7 are not made. Best pairs win, each row is used once, and when two candidates tie for a row neither is linked. The link type and both legs' kind come from the receiving account: credit card → `card_repayment`, Flex → `flex_repayment`, otherwise `internal_transfer`. Links are stored in `transaction_links` (`source = rule`, with the score); kinds set by hand are never changed, and the kind rules skip linked rows. It runs over all unlinked rows after every sync and import. The Transactions list shows "to/from <account>" on linked rows.
+
+Planned refinements from the original design:
 
 1. **Own-account counterparty**: if the description or counterparty contains the sort code and last 4 digits of another of your accounts, or a known payee name (your own name, "MONZO", "STARLING"), it is a candidate.
 2. **Pair matching**: an outflow on account A and an inflow on account B with the same absolute amount, within 3 days, where A ≠ B. Score on amount (exact), date gap, and counterparty hints. A score of 0.9 or higher links automatically; 0.6 to 0.9 is linked but flagged for review.

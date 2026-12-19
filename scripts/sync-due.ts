@@ -2,12 +2,14 @@ import {
   adapterFor,
   createDatabase,
   DrizzleClassificationRepository,
+  DrizzleTransferRepository,
   DrizzleScheduleRepository,
   DrizzleSyncRepository,
   EncryptedCredentialStore,
   masterKeyFromEnv,
 } from "../src/data";
 import { classifyTransactions } from "../src/domain/classification";
+import { linkTransfers } from "../src/domain/transfers";
 import { runDueSyncs } from "../src/domain/scheduling";
 import { loadEnv } from "./load-env";
 
@@ -30,6 +32,7 @@ try {
   console.log(`Checked ${report.checked} connection(s); synced ${report.results.length}.`);
   for (const r of report.results) console.log(`- ${r.status}`);
   await classifyTransactions(new DrizzleClassificationRepository(db));
+  await linkTransfers(new DrizzleTransferRepository(db));
 } finally {
   await close();
 }

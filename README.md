@@ -31,7 +31,7 @@ npm run dev                   # open http://localhost:3000 and create your passk
 | `npm run db:seed` | Add the supported banks and default categories (safe to re-run; keeps your edits) |
 | `npm run db:setup` | `db:migrate` then `db:seed` |
 | `npm run import -- file.csv` | Import a Monzo, Starling, Barclays or Amex CSV export (safe to re-run) |
-| `npm run classify` | Give new transactions a type (purchase, transfer, repayment...); `-- --redo` re-runs the rules over everything not set by hand |
+| `npm run classify` | Give new transactions a type (purchase, transfer, repayment...) and pair transfers between your accounts; `-- --redo` re-runs the type rules over everything not set by hand or linked |
 | `npm run sync:due` | Sync every connected bank that is due, then exit (the app also does this by itself) |
 
 ## Connecting banks

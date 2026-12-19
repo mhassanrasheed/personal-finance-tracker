@@ -39,3 +39,4 @@ export {
 } from "./providers";
 export { DrizzleScheduleRepository } from "./scheduling";
 export { channelOf, DrizzleClassificationRepository } from "./classification";
+export { DrizzleTransferRepository } from "./transfers";

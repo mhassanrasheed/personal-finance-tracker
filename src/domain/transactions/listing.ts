@@ -29,6 +29,8 @@ export interface TransactionListItem {
   providerCategory: string | null;
   kind: TxKind;
   needsReview: boolean;
+  /** For a transfer linked to its other side: that side's account. */
+  linkedAccountName: string | null;
 }
 
 export interface TransactionPage {

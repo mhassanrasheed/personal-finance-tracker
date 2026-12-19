@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { channelOf, DrizzleClassificationRepository } from "../../src/data/classification";
 import type { Database } from "../../src/data/db/client";
-import { accounts, connections, rawTransactions, transactions } from "../../src/data/db/schema";
+import { accounts, connections, rawTransactions, transactionLinks, transactions } from "../../src/data/db/schema";
 import { DrizzleReferenceDataRepository } from "../../src/data/repositories/drizzle-reference-data-repository";
 import { classifyTransactions } from "../../src/domain/classification";
 import { seedReferenceData } from "../../src/domain/reference-data";
@@ -88,5 +88,9 @@ describe("DrizzleClassificationRepository (PGlite)", () => {
 
     expect((await classifyTransactions(repo)).checked).toBe(0);
     expect((await classifyTransactions(repo, { redo: true })).checked).toBe(2);
+
+    // Once a row is linked to its other side, the pair decides its kind, not these rules.
+    await db.insert(transactionLinks).values({ fromTransactionId: dd, toTransactionId: null, linkType: "internal_transfer", confidence: "0.90", source: "rule" });
+    expect((await classifyTransactions(repo, { redo: true })).checked).toBe(1);
   });
 });

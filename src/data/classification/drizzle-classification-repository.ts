@@ -1,8 +1,8 @@
-import { and, asc, eq, gt, inArray, sql } from "drizzle-orm";
+import { and, asc, eq, gt, inArray, notExists, or, sql } from "drizzle-orm";
 import type { ClassificationCandidate, ClassificationRepository } from "@/domain/classification";
 import type { PaymentMethod, TxKind } from "@/domain/model/values";
 import type { Database } from "../db/client";
-import { accounts, connections, rawTransactions, transactions } from "../db/schema";
+import { accounts, connections, rawTransactions, transactionLinks, transactions } from "../db/schema";
 import { channelOf } from "./channel";
 
 export class DrizzleClassificationRepository implements ClassificationRepository {
@@ -32,6 +32,13 @@ export class DrizzleClassificationRepository implements ClassificationRepository
         and(
           inArray(transactions.kindSource, opts.redo ? ["default", "rule"] : ["default"]),
           opts.afterId ? gt(transactions.id, opts.afterId) : undefined,
+          // A linked transfer's kind comes from its pair, not from these rules.
+          notExists(
+            this.db
+              .select({ one: sql`1` })
+              .from(transactionLinks)
+              .where(or(eq(transactionLinks.fromTransactionId, transactions.id), eq(transactionLinks.toTransactionId, transactions.id))),
+          ),
         ),
       )
       .orderBy(asc(transactions.id))

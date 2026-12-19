@@ -8,7 +8,7 @@ import {
   type TransactionQueryRepository,
 } from "@/domain/transactions";
 import type { Database } from "../db/client";
-import { accounts, categories, transactions } from "../db/schema";
+import { accounts, categories, transactionLinks, transactions } from "../db/schema";
 
 /** Escape % and _ so a search for "50%" matches literally. */
 const likePattern = (s: string) => `%${s.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
@@ -56,6 +56,15 @@ export class DrizzleTransactionQueryRepository implements TransactionQueryReposi
           providerCategory: transactions.providerCategory,
           kind: transactions.kind,
           needsReview: transactions.needsReview,
+          // The account on the other side of a linked transfer, if any.
+          linkedAccountName: sql<string | null>`(
+            select oa.display_name
+            from ${transactionLinks} l
+            join ${transactions} o on o.id = case when l.from_transaction_id = ${transactions.id} then l.to_transaction_id else l.from_transaction_id end
+            join ${accounts} oa on oa.id = o.account_id
+            where l.from_transaction_id = ${transactions.id} or l.to_transaction_id = ${transactions.id}
+            limit 1
+          )`,
         })
         .from(transactions)
         .innerJoin(accounts, eq(accounts.id, transactions.accountId))
