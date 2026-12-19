@@ -95,6 +95,15 @@ describe("DrizzleReviewRepository (PGlite)", () => {
     expect(await repo.categoryExists("00000000-0000-4000-8000-000000000000")).toBe(false);
   });
 
+  it("finds a transaction's shop, and null for an unknown transaction", async () => {
+    const [m] = await db.insert(merchants).values({ normalisedKey: "example shop", displayName: "Example Shop" }).returning();
+    const withShop = await tx({ merchantId: m!.id });
+    const noShop = await tx();
+    expect(await repo.merchantOfTransaction(withShop)).toEqual({ merchantId: m!.id });
+    expect(await repo.merchantOfTransaction(noShop)).toEqual({ merchantId: null });
+    expect(await repo.merchantOfTransaction("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaab")).toBeNull();
+  });
+
   it("offers categories with their parent names", async () => {
     const opts = await repo.categoryOptions();
     expect(opts.find((o) => o.slug === "eating-out.coffee")).toMatchObject({ parentName: "Restaurants and takeaways" });

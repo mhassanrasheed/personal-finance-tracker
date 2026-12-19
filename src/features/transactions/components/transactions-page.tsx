@@ -47,7 +47,7 @@ export async function TransactionsPage({ searchParams }: { searchParams: SearchP
               Nothing matches these filters.
             </p>
           ) : (
-            <TransactionTable items={data.items} />
+            <TransactionTable items={data.items} categories={data.categories} />
           )}
           {data.pageCount > 1 && (
             <nav className="mt-6 flex items-center justify-between text-sm" aria-label="Pages">

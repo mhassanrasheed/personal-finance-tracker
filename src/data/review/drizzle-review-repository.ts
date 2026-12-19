@@ -94,6 +94,15 @@ export class DrizzleReviewRepository implements ReviewRepository {
     });
   }
 
+  async merchantOfTransaction(transactionId: string): Promise<{ merchantId: string | null } | null> {
+    const [row] = await this.db
+      .select({ merchantId: transactions.merchantId })
+      .from(transactions)
+      .where(eq(transactions.id, transactionId))
+      .limit(1);
+    return row ?? null;
+  }
+
   /** Categories for the picker, children labelled with their parent. */
   async categoryOptions(): Promise<CategoryOption[]> {
     const parent = alias(categories, "parent");

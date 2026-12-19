@@ -1,5 +1,5 @@
 import { countryName, placeOf } from "./country";
-import { HOME_COUNTRY, isTripSpend, type Trip, type TripRow } from "./trip";
+import { HOME_COUNTRY, isLeftOutOfTrips, isTripSpend, type Trip, type TripRow } from "./trip";
 
 /** Foreign spending days further apart than this start a new trip. */
 export const MAX_GAP_DAYS = 7;
@@ -39,7 +39,7 @@ function tripName(countries: string[], startDate: string): string {
  */
 export function detectTrips(rows: readonly TripRow[], home = HOME_COUNTRY): Trip[] {
   const abroad = rows
-    .filter((r) => isTripSpend(r))
+    .filter((r) => isTripSpend(r) && !isLeftOutOfTrips(r))
     .map((r) => ({ r, place: placeOf(r) }))
     .filter((x): x is { r: TripRow; place: string } => x.place !== null && x.place !== home)
     .sort((a, b) => a.r.localDate.localeCompare(b.r.localDate));

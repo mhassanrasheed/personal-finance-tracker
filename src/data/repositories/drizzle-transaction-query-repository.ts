@@ -59,6 +59,7 @@ export class DrizzleTransactionQueryRepository implements TransactionQueryReposi
           originalCurrency: transactions.originalCurrency,
           accountName: accounts.displayName,
           categoryName: categories.name,
+          categoryId: transactions.categoryId,
           providerCategory: transactions.providerCategory,
           kind: transactions.kind,
           needsReview: transactions.needsReview,

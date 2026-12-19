@@ -34,6 +34,7 @@ export interface TransactionListItem {
   originalCurrency: string | null;
   accountName: string;
   categoryName: string | null;
+  categoryId: string | null;
   providerCategory: string | null;
   kind: TxKind;
   needsReview: boolean;

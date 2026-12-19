@@ -46,6 +46,8 @@ export class DrizzleTripRepository implements TripRepository {
         description: transactions.description,
         account: accounts.displayName,
         category: categories.name,
+        categoryId: transactions.categoryId,
+        categorySlug: categories.slug,
       })
       .from(transactions)
       .innerJoin(accounts, eq(accounts.id, transactions.accountId))

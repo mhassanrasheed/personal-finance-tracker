@@ -9,6 +9,8 @@ export {
   SAMPLE_SIZE,
 } from "./groups";
 export {
+  type RecategoriseInput,
+  recategoriseTransaction,
   type ResolveInput,
   type ResolveResult,
   resolveReviewGroup,

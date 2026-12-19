@@ -1,9 +1,10 @@
 import { ArrowLeft } from "lucide-react";
 import Link from "next/link";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { formatMoney, Money, PageHeader } from "@/components/ui";
 import { type Breakdown, type CountryBreakdown, parseTripView, TRIP_SORTS, viewTripRows } from "@/domain/trips";
 import { KIND_LABELS } from "@/domain/transactions";
+import { ChangeCategory } from "@/features/review";
 import { loadTrip } from "../server/queries";
 import { DeleteTripButton } from "./delete-trip-button";
 import { formatDay, formatRange } from "./format";
@@ -62,10 +63,17 @@ function Table({
 }
 
 export async function TripDetailPage({ id, searchParams }: { id: string; searchParams: Promise<Record<string, string | string[] | undefined>> }) {
-  const s = await loadTrip(id);
-  if (!s) notFound();
+  const loaded = await loadTrip(id);
+  if (!loaded) notFound();
+  const { summary: s, categories } = loaded;
   const { trip } = s;
-  const view = parseTripView(await searchParams, s);
+  const params = await searchParams;
+  if (trip.id !== id) {
+    // A found trip's dates changed (you re-filed one of its payments): go to its new address.
+    const q = new URLSearchParams(Object.entries(params).flatMap(([k, v]) => (typeof v === "string" ? [[k, v]] : []))).toString();
+    redirect(`/trips/${encodeURIComponent(trip.id)}${q ? `?${q}` : ""}`);
+  }
+  const view = parseTripView(params, s);
   const shown = viewTripRows(s, view);
   const query = (category?: string, sort = view.sort) => {
     const p = new URLSearchParams();
@@ -155,8 +163,9 @@ export async function TripDetailPage({ id, searchParams }: { id: string; searchP
                   <div className="min-w-0">
                     <p className="truncate">{r.description}</p>
                     <p className="text-xs text-zinc-500">
-                      {formatDay(r.localDate)} · {r.account} · {KIND_LABELS[r.kind]} · {r.category ?? "Uncategorised"}
+                      {formatDay(r.localDate)} · {r.account} · {KIND_LABELS[r.kind]}
                     </p>
+                    <ChangeCategory transactionId={r.id} categoryId={r.categoryId ?? null} label={r.category ?? "Uncategorised"} categories={categories} />
                   </div>
                   <div className="text-right">
                     <Money minor={r.amountMinor} currency={r.currency} />
@@ -174,6 +183,29 @@ export async function TripDetailPage({ id, searchParams }: { id: string; searchP
             )}
           </section>
         </>
+      )}
+
+      {s.subscriptions.count > 0 && (
+        <section id="subscriptions" className="mb-6">
+          <h2 className="mb-1 text-sm font-medium">
+            Subscriptions during this trip · <span className="tabular-nums">{formatMoney(s.subscriptions.spentMinor)}</span>
+          </h2>
+          <p className="mb-3 text-xs text-zinc-500">Not counted in the trip. Change a category to move one back.</p>
+          <ul className="divide-y divide-zinc-200 rounded-2xl border border-zinc-200 text-sm dark:divide-zinc-800 dark:border-zinc-800">
+            {s.subscriptions.rows.map((r) => (
+              <li key={r.id} className="flex flex-wrap items-baseline justify-between gap-2 px-4 py-2">
+                <div className="min-w-0">
+                  <p className="truncate">{r.description}</p>
+                  <p className="text-xs text-zinc-500">
+                    {formatDay(r.localDate)} · {r.account}
+                  </p>
+                  <ChangeCategory transactionId={r.id} categoryId={r.categoryId ?? null} label={r.category ?? "Uncategorised"} categories={categories} />
+                </div>
+                <Money minor={r.amountMinor} currency={r.currency} />
+              </li>
+            ))}
+          </ul>
+        </section>
       )}
 
       <section className="rounded-2xl border border-zinc-200 p-4 dark:border-zinc-800">

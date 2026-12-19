@@ -1,10 +1,11 @@
 import { Money } from "@/components/ui";
-import { KIND_LABELS, type TransactionListItem } from "@/domain/transactions";
+import { type CategoryFilterOption, KIND_LABELS, type TransactionListItem } from "@/domain/transactions";
+import { ChangeCategory } from "@/features/review";
 
 const dateFormat = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
 const formatDate = (d: string) => dateFormat.format(new Date(`${d}T00:00:00Z`));
 
-export function TransactionTable({ items }: { items: TransactionListItem[] }) {
+export function TransactionTable({ items, categories }: { items: TransactionListItem[]; categories: CategoryFilterOption[] }) {
   return (
     <div className="overflow-x-auto rounded-2xl border border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-900">
       <table className="w-full text-sm">
@@ -30,13 +31,17 @@ export function TransactionTable({ items }: { items: TransactionListItem[] }) {
                 </div>
               </td>
               <td className="hidden px-4 py-3 md:table-cell">
-                {t.categoryName && !t.needsReview ? (
-                  <span>{t.categoryName}</span>
-                ) : (
-                  <span className="rounded-full bg-amber-50 px-2 py-0.5 text-xs text-amber-700 dark:bg-amber-500/10 dark:text-amber-400">
-                    {t.categoryName ?? t.providerCategory ?? "Uncategorised"} · to review
+                {t.needsReview && (
+                  <span className="mb-1 inline-block rounded-full bg-amber-50 px-2 py-0.5 text-xs text-amber-700 dark:bg-amber-500/10 dark:text-amber-400">
+                    to review
                   </span>
                 )}
+                <ChangeCategory
+                  transactionId={t.id}
+                  categoryId={t.categoryId}
+                  label={t.categoryName ?? t.providerCategory ?? "Uncategorised"}
+                  categories={categories}
+                />
               </td>
               <td className="hidden px-4 py-3 text-zinc-500 sm:table-cell">{t.accountName}</td>
               <td className="px-4 py-3 text-right whitespace-nowrap">

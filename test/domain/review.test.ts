@@ -3,6 +3,7 @@ import {
   type GroupKey,
   groupForReview,
   parseGroupKey,
+  recategoriseTransaction,
   resolveReviewGroup,
   ReviewError,
   type ReviewRepository,
@@ -92,7 +93,38 @@ class FakeRepo implements ReviewRepository {
   async upsertMerchantRule(merchantId: string, categoryId: string, setKind: string | null) {
     this.rules.push({ merchantId, categoryId, setKind });
   }
+  txMerchants = new Map<string, string | null>();
+  async merchantOfTransaction(id: string) {
+    return this.txMerchants.has(id) ? { merchantId: this.txMerchants.get(id)! } : null;
+  }
 }
+
+describe("recategoriseTransaction", () => {
+  it("files one transaction by hand and can remember its shop", async () => {
+    const repo = new FakeRepo();
+    repo.txMerchants.set("t1", M1);
+    const r = await recategoriseTransaction(repo, { transactionId: "t1", categoryId: CAT, remember: true });
+    expect(r).toEqual({ updated: 1, ruleSaved: true });
+    expect(repo.saved).toEqual([{ ids: ["t1"], categoryId: CAT, kind: null }]);
+    expect(repo.rules).toEqual([{ merchantId: M1, categoryId: CAT, setKind: null }]);
+  });
+
+  it("saves no rule without a shop or when not asked", async () => {
+    const repo = new FakeRepo();
+    repo.txMerchants.set("t1", null);
+    repo.txMerchants.set("t2", M1);
+    expect((await recategoriseTransaction(repo, { transactionId: "t1", categoryId: CAT, remember: true })).ruleSaved).toBe(false);
+    expect((await recategoriseTransaction(repo, { transactionId: "t2", categoryId: CAT, remember: false })).ruleSaved).toBe(false);
+    expect(repo.rules).toEqual([]);
+  });
+
+  it("refuses an unknown transaction or category", async () => {
+    const repo = new FakeRepo();
+    await expect(recategoriseTransaction(repo, { transactionId: "nope", categoryId: CAT, remember: false })).rejects.toThrow(ReviewError);
+    repo.txMerchants.set("t1", null);
+    await expect(recategoriseTransaction(repo, { transactionId: "t1", categoryId: "other", remember: false })).rejects.toThrow(ReviewError);
+  });
+});
 
 describe("resolveReviewGroup", () => {
   it("files every row in a shop group and remembers the shop", async () => {

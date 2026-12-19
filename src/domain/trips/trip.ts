@@ -27,6 +27,9 @@ export interface TripRow {
   description: string;
   account: string;
   category: string | null;
+  categoryId?: string | null;
+  /** e.g. "subscriptions" or "bills.phone-internet". */
+  categorySlug?: string | null;
 }
 
 export interface Breakdown {
@@ -52,6 +55,8 @@ export interface TripSummary {
   byAccount: Breakdown[];
   /** Spending in the trip's dates that wasn't counted: at home, or with no sign of where it was. */
   notCounted: { count: number; spentMinor: number };
+  /** Subscriptions paid in the trip's dates: never part of a trip, wherever they were charged. Newest first. */
+  subscriptions: { count: number; spentMinor: number; rows: TripRow[] };
   /** Counted rows, newest first. */
   rows: (TripRow & { country: string })[];
 }
@@ -65,6 +70,14 @@ export const TRIP_CURRENCY = "GBP";
 
 export function daysInclusive(start: string, end: string): number {
   return Math.round((Date.parse(`${end}T00:00:00Z`) - Date.parse(`${start}T00:00:00Z`)) / 86_400_000) + 1;
+}
+
+/** Categories that are never trip spending (a subscription billed from abroad is not a trip). */
+export const NOT_TRIP_CATEGORIES: ReadonlySet<string> = new Set(["subscriptions"]);
+
+export function isLeftOutOfTrips(r: Pick<TripRow, "categorySlug">): boolean {
+  const root = r.categorySlug?.split(".")[0];
+  return root !== undefined && NOT_TRIP_CATEGORIES.has(root);
 }
 
 function isSpend(kind: TxKind): boolean {
@@ -97,12 +110,19 @@ export function summariseTrip(trip: Trip, rows: readonly TripRow[], home = HOME_
   const accounts = new Map<string, Breakdown>();
   const counted: TripSummary["rows"] = [];
   const notCounted = { count: 0, spentMinor: 0 };
+  const subscriptions: TripSummary["subscriptions"] = { count: 0, spentMinor: 0, rows: [] };
   let spentMinor = 0;
 
   for (const r of rows) {
     if (r.localDate < trip.startDate || r.localDate > trip.endDate) continue;
     if (!isTripSpend(r)) continue;
     const spent = -r.amountMinor;
+    if (isLeftOutOfTrips(r)) {
+      subscriptions.count += 1;
+      subscriptions.spentMinor += spent;
+      subscriptions.rows.push(r);
+      continue;
+    }
     const country = placeOf(r);
     if (!country || country === home) {
       notCounted.count += 1;
@@ -130,6 +150,7 @@ export function summariseTrip(trip: Trip, rows: readonly TripRow[], home = HOME_
     byCategory: [...categories.values()].sort(bySpend),
     byAccount: [...accounts.values()].sort(bySpend),
     notCounted,
+    subscriptions: { ...subscriptions, rows: subscriptions.rows.sort((a, b) => b.localDate.localeCompare(a.localDate) || a.id.localeCompare(b.id)) },
     rows: counted.sort((a, b) => b.localDate.localeCompare(a.localDate) || a.id.localeCompare(b.id)),
   };
 }
@@ -196,7 +217,11 @@ export async function listTripOverviews(repo: TripRepository): Promise<TripOverv
 export async function findTrip(repo: TripRepository, id: string): Promise<TripSummary | null> {
   if (isAutoTripId(id)) {
     const rows = await repo.rowsBetween(...ALL_TIME);
-    const trip = mergeTrips(await repo.list(), detectTrips(rows)).find((t) => t.id === id);
+    const all = mergeTrips(await repo.list(), detectTrips(rows));
+    // A found trip's id comes from its dates, which move when you re-file a payment (e.g. as a subscription).
+    // Fall back to the trip that now covers those dates; the page then moves to its new address.
+    const [start, end] = id.slice("auto-".length).split("_") as [string, string];
+    const trip = all.find((t) => t.id === id) ?? all.find((t) => t.startDate <= end && t.endDate >= start);
     return trip ? summariseTrip(trip, rows) : null;
   }
   const trip = await repo.get(id);

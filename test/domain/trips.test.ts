@@ -5,6 +5,7 @@ import {
   detectTrips,
   findTrip,
   isAutoTripId,
+  isLeftOutOfTrips,
   mergeTrips,
   countryOfCurrency,
   daysInclusive,
@@ -231,7 +232,9 @@ describe("detectTrips", () => {
     };
     const s = await findTrip(repo, autoTripId("2030-12-01", "2030-12-03"));
     expect(s).toMatchObject({ trip: { name: "Pakistan, Dec 2030", auto: true }, spentMinor: 3000 });
-    expect(await findTrip(repo, autoTripId("2030-12-01", "2030-12-04"))).toBeNull();
+    // Its dates changed since (e.g. a payment was re-filed as a subscription): the trip covering them opens.
+    expect((await findTrip(repo, autoTripId("2030-12-01", "2030-12-04")))?.trip.id).toBe(autoTripId("2030-12-01", "2030-12-03"));
+    expect(await findTrip(repo, autoTripId("2031-06-01", "2031-06-04"))).toBeNull();
   });
 });
 
@@ -254,5 +257,37 @@ describe("trip transaction list", () => {
   it("ignores unknown categories and sorts", () => {
     expect(parseTripView({ category: "Nope", sort: "sideways" }, s)).toEqual({ sort: "date" });
     expect(parseTripView({ sort: "hasOwnProperty" }, s)).toEqual({ sort: "date" });
+  });
+});
+
+describe("subscriptions", () => {
+  const trip = { id: "t", name: "Pakistan", startDate: "2030-12-01", endDate: "2030-12-31" };
+  const sub = { category: "Subscriptions", categorySlug: "subscriptions", merchantCountry: "US", originalCurrency: "USD", originalAmountMinor: -2000 };
+
+  it("leaves subscriptions out of a trip's totals and lists them separately", () => {
+    const s = summariseTrip(trip, [
+      row({ localDate: "2030-12-05", originalCurrency: "PKR", originalAmountMinor: -500000, amountMinor: -1500 }),
+      row({ localDate: "2030-12-06", amountMinor: -1800, ...sub }),
+    ]);
+    expect(s.spentMinor).toBe(1500);
+    expect(s.byCategory.map((c) => c.label)).toEqual(["Eating out"]);
+    expect(s.subscriptions.count).toBe(1);
+    expect(s.subscriptions.spentMinor).toBe(1800);
+    expect(s.notCounted.count).toBe(0);
+  });
+
+  it("doesn't let foreign subscriptions make or stretch a trip", () => {
+    const subs = ["2031-01-02", "2031-01-04", "2031-01-06"].map((d) => row({ localDate: d, ...sub }));
+    expect(detectTrips(subs)).toEqual([]);
+    const pk = ["2030-12-05", "2030-12-06", "2030-12-07"].map((d) => row({ localDate: d, originalCurrency: "PKR", originalAmountMinor: -1 }));
+    const [t] = detectTrips([...pk, row({ localDate: "2030-12-12", ...sub })]);
+    expect(t?.endDate).toBe("2030-12-07");
+  });
+
+  it("treats only the subscriptions family as not trip spending", () => {
+    expect(isLeftOutOfTrips({ categorySlug: "subscriptions" })).toBe(true);
+    expect(isLeftOutOfTrips({ categorySlug: "subscriptions.streaming" })).toBe(true);
+    expect(isLeftOutOfTrips({ categorySlug: "travel" })).toBe(false);
+    expect(isLeftOutOfTrips({ categorySlug: null })).toBe(false);
   });
 });
