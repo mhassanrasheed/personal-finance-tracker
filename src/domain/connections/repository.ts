@@ -1,10 +1,12 @@
 import type { Integration } from "../model/values";
-import type { ConnectionSummary } from "./model";
+import type { ConnectionSummary, OtherAccount } from "./model";
 
 /** Port: bank connections. Implemented in src/data/connections. */
 export interface ConnectionRepository {
   /** Live connections (not file imports), with their accounts and latest balances. */
   list(): Promise<ConnectionSummary[]>;
+  /** Accounts filled from files, and hidden ones of any kind, by name. */
+  listOtherAccounts(): Promise<OtherAccount[]>;
   /** The live connection for this institution, if one exists (including disconnected ones). */
   findByInstitution(institutionId: string, integration: Integration): Promise<{ id: string; secretRef: string | null } | null>;
   create(institutionId: string, integration: Integration, secretRef: string): Promise<string>;

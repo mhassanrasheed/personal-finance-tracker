@@ -1,5 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { checkAccess, ConnectionRejectedError, connectWithCredentials, disconnect, storeConnection } from "../../src/domain/connections";
+import {
+  arrangeAccounts,
+  checkAccess,
+  ConnectionRejectedError,
+  type ConnectionSummary,
+  connectWithCredentials,
+  disconnect,
+  type OtherAccount,
+  storeConnection,
+} from "../../src/domain/connections";
 import type { ConnectionRepository } from "../../src/domain/connections";
 import type { CredentialStore } from "../../src/domain/ports/credential-store";
 import { type ProviderAdapter, type ProviderCredentials, ReauthRequiredError } from "../../src/domain/ports/provider-adapter";
@@ -26,6 +35,9 @@ class MemoryCredentials implements CredentialStore {
 class MemoryConnections implements ConnectionRepository {
   rows: { id: string; institutionId: string; integration: string; secretRef: string | null; status: string }[] = [];
   async list() {
+    return [];
+  }
+  async listOtherAccounts() {
     return [];
   }
   async findByInstitution(institutionId: string, integration: string) {
@@ -121,5 +133,28 @@ describe("storeConnection and checkAccess (OAuth banks)", () => {
     const b = await storeConnection({ repo, credentials }, "monzo", "monzo_api", { accessToken: "fake-2" });
     expect(b).toBe(a);
     expect([...credentials.saved.values()]).toEqual([{ accessToken: "fake-2" }]);
+  });
+});
+
+describe("arrangeAccounts", () => {
+  const bank = (institutionName: string, status: ConnectionSummary["status"]): ConnectionSummary => ({
+    id: institutionName,
+    institutionId: institutionName,
+    institutionName,
+    integration: "starling_pat",
+    status,
+    lastSuccessAt: null,
+    lastAttemptAt: null,
+    lastError: null,
+    consecutiveFailures: 0,
+    accounts: [],
+  });
+  const other = (id: string, isHidden: boolean): OtherAccount => ({ id, displayName: id, institutionName: "Bank", isHidden, transactions: 0, firstDay: null, lastDay: null });
+
+  it("puts banks that need you first and disconnected ones last, and splits files from hidden", () => {
+    const o = arrangeAccounts([bank("A", "disabled"), bank("C", "active"), bank("B", "active"), bank("D", "needs_reauth")], [other("file", false), other("gone", true)]);
+    expect(o.connections.map((c) => c.id)).toEqual(["D", "B", "C", "A"]);
+    expect(o.fromFiles.map((a) => a.id)).toEqual(["file"]);
+    expect(o.hidden.map((a) => a.id)).toEqual(["gone"]);
   });
 });

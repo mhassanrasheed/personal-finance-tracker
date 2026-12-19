@@ -1,7 +1,6 @@
 "use client";
 
 import { browserSupportsWebAuthn, startAuthentication, startRegistration } from "@simplewebauthn/browser";
-import { KeyRound } from "lucide-react";
 import { useEffect, useState, useTransition } from "react";
 import { Button, Field, Input, Notice } from "@/components/ui";
 import { canonicalOriginRedirect } from "@/domain/auth";
@@ -9,8 +8,10 @@ import { beginLogin, beginRegistration, finishLogin, finishRegistration } from "
 
 function describe(error: unknown, appOrigin: string): string {
   if (error instanceof Error && error.name === "SecurityError") return `Passkeys only work at ${appOrigin}. Open the app there.`;
-  if (error instanceof Error && error.name === "NotAllowedError") return "Cancelled, or no passkey for this app was found on this device.";
+  if (error instanceof Error && error.name === "NotAllowedError") return "No passkey was used. Either you cancelled, or this device doesn't have one for this app. Try again, or use the device you set it up on.";
   if (error instanceof Error && error.name === "InvalidStateError") return "This device already has a passkey for this app.";
+  // A request that never arrived, e.g. the app was stopped.
+  if (error instanceof TypeError) return "Couldn't reach the app. Check it is running, then try again.";
   return "Something went wrong. Please try again.";
 }
 
@@ -31,7 +32,7 @@ export function PasskeyPanel({ mode, next, appOrigin }: { mode: "register" | "lo
     setError(null);
     startTransition(async () => {
       if (!browserSupportsWebAuthn()) {
-        setError("This browser does not support passkeys.");
+        setError("This browser doesn't support passkeys. Open the app in an up-to-date Safari, Chrome, Edge or Firefox.");
         return;
       }
       try {
@@ -61,13 +62,8 @@ export function PasskeyPanel({ mode, next, appOrigin }: { mode: "register" | "lo
           <Input value={name} onChange={(e) => setName(e.target.value)} maxLength={60} />
         </Field>
       )}
-      <Button
-        onClick={run}
-        disabled={pending}
-        className="w-full"
-      >
-        <KeyRound className="size-4" />
-        {pending ? "Waiting for your passkey..." : mode === "register" ? "Create passkey" : "Sign in with passkey"}
+      <Button onClick={run} disabled={pending} className="w-full">
+        {pending ? "Waiting for your passkey..." : mode === "register" ? "Create passkey" : "Sign in with a passkey"}
       </Button>
       {error && (
         <Notice tone="error" plain>

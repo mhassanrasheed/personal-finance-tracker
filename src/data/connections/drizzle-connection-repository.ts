@@ -1,8 +1,8 @@
-import { and, asc, desc, eq, inArray, ne } from "drizzle-orm";
-import type { ConnectionRepository, ConnectionSummary } from "@/domain/connections";
+import { and, asc, count, desc, eq, inArray, isNull, max, min, ne, or } from "drizzle-orm";
+import type { ConnectionRepository, ConnectionSummary, OtherAccount } from "@/domain/connections";
 import type { Integration } from "@/domain/model/values";
 import type { Database } from "../db/client";
-import { accounts, balanceSnapshots, connections, institutions } from "../db/schema";
+import { accounts, balanceSnapshots, connections, institutions, transactions } from "../db/schema";
 
 export class DrizzleConnectionRepository implements ConnectionRepository {
   constructor(private readonly db: Database) {}
@@ -58,6 +58,26 @@ export class DrizzleConnectionRepository implements ConnectionRepository {
         .filter((a) => a.connectionId === r.id)
         .map(({ connectionId: _, ...a }) => ({ ...a, balanceMinor: latest.get(a.id) ?? null })),
     }));
+  }
+
+  async listOtherAccounts(): Promise<OtherAccount[]> {
+    return this.db
+      .select({
+        id: accounts.id,
+        displayName: accounts.displayName,
+        institutionName: institutions.name,
+        isHidden: accounts.isHidden,
+        transactions: count(transactions.id),
+        firstDay: min(transactions.localDate),
+        lastDay: max(transactions.localDate),
+      })
+      .from(accounts)
+      .innerJoin(connections, eq(connections.id, accounts.connectionId))
+      .innerJoin(institutions, eq(institutions.id, connections.institutionId))
+      .leftJoin(transactions, and(eq(transactions.accountId, accounts.id), isNull(transactions.supersededById), ne(transactions.status, "reversed")))
+      .where(or(inArray(connections.integration, ["file_import", "manual"]), eq(accounts.isHidden, true)))
+      .groupBy(accounts.id, institutions.id)
+      .orderBy(asc(accounts.displayName));
   }
 
   async findByInstitution(institutionId: string, integration: Integration) {

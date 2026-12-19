@@ -2,20 +2,18 @@
 
 import { revalidatePath } from "next/cache";
 import { DrizzleImportRepository, getDb, readCsvStatement, UnsupportedStatementError } from "@/data";
-import { AccountChoiceError, applyAccountChoice, type ImportSummary, importStatement, LiveAccountImportError } from "@/domain/importing";
+import { AccountChoiceError, applyAccountChoice, importFileProblem, type ImportSummary, importStatement, LiveAccountImportError } from "@/domain/importing";
 import { requireSession } from "@/features/auth";
 import { postProcess } from "@/features/post-processing";
-
-const MAX_UPLOAD_BYTES = 5 * 1024 * 1024;
 
 export type ImportState = { ok: true; summary: ImportSummary; fileName: string } | { ok: false; error: string } | null;
 
 export async function importCsv(_prev: ImportState, form: FormData): Promise<ImportState> {
   await requireSession();
   const file = form.get("file");
-  if (!(file instanceof File) || file.size === 0) return { ok: false, error: "Choose a CSV file to import." };
-  if (!/\.csv$/i.test(file.name)) return { ok: false, error: "Only .csv files are supported for now." };
-  if (file.size > MAX_UPLOAD_BYTES) return { ok: false, error: "That file is over 5 MB. Export a shorter date range." };
+  if (!(file instanceof File)) return { ok: false, error: "Choose a CSV file to import." };
+  const problem = importFileProblem(file);
+  if (problem) return { ok: false, error: problem };
 
   try {
     const choice = form.get("account");

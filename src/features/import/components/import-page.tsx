@@ -1,37 +1,38 @@
-import { Card, PageHeader } from "@/components/ui";
+import { Card, cardClass, PageHeader } from "@/components/ui";
 import { requireSession } from "@/features/auth";
 import { ImportForm } from "./import-form";
 
 const BANKS = [
-  { name: "Monzo", note: "Uses Monzo's own transaction ids. Spending abroad keeps the original currency. For a Monzo Flex export, choose Monzo Flex as the account." },
-  { name: "Starling", note: "Identical rows are told apart by the running balance." },
-  { name: "Barclays", note: "The account number column is discarded on import." },
-  { name: "American Express", note: "Purchases are stored as money out, payments as money in." },
+  { name: "Monzo", note: "A Flex export looks the same as a current account one, so choose Monzo Flex above for it. Spending abroad keeps its original currency." },
+  { name: "Starling", note: "Nothing to choose. Not needed while Starling is connected." },
+  { name: "Barclays", note: "Nothing to choose. The account number in the file is not kept. Not needed while Barclays is connected." },
+  { name: "American Express", note: "Nothing to choose. Card member names and addresses are not kept. Not needed while American Express is connected." },
 ];
 
+/** Import: a place for the file, what it was taken for, and the exports the app can read. */
 export async function ImportPage() {
   await requireSession();
   return (
     <>
-      <PageHeader title="Import" description="Load CSV exports from your banks. Re-importing a file or an overlapping period never adds duplicates." />
-      <Card className="mb-8">
+      <PageHeader title="Import" description="Add transactions from a bank's CSV export. Importing the same file or days again never adds anything twice." />
+      <Card className="sm:p-6">
         <ImportForm />
       </Card>
-      <section>
-        <h2 className="mb-3 text-sm font-medium text-ink">Supported exports</h2>
-        <ul className="grid gap-3 sm:grid-cols-2">
+      <section aria-labelledby="formats" className="mt-10">
+        <h2 id="formats" className="text-base font-medium">
+          Exports it can read
+        </h2>
+        <p className="mt-1 mb-3 max-w-2xl text-sm text-muted">
+          Download a CSV of your transactions from your bank&rsquo;s app or website. The bank is recognised by the file&rsquo;s columns. The file itself is read on this computer and not kept.
+        </p>
+        <ul className={`divide-y divide-line text-sm ${cardClass}`}>
           {BANKS.map((b) => (
-            <li key={b.name} className="rounded-xl border border-line bg-surface p-4 text-sm">
-              <p className="font-medium">{b.name}</p>
-              <p className="mt-1 text-muted">{b.note}</p>
+            <li key={b.name} className="grid gap-x-4 gap-y-1 px-4 py-3 sm:grid-cols-[10rem_minmax(0,1fr)] sm:px-5">
+              <h3 className="font-medium">{b.name}</h3>
+              <p className="text-muted">{b.note}</p>
             </li>
           ))}
         </ul>
-        <p className="mt-4 text-xs text-muted">
-          Download a CSV of your transactions from each bank&apos;s app or website. The bank is detected from the file&apos;s
-          columns. The file is read on this computer and is not kept after import; account numbers and addresses in it are
-          discarded.
-        </p>
       </section>
     </>
   );

@@ -151,6 +151,7 @@ Code: `src/data/importers/` (formats, reader, repository) and `src/domain/import
 - **Format detection** is by column names, so column order doesn't matter. An unknown layout is refused with a message listing the columns found; nothing is imported.
 - **Idempotent twice over:** the same file (by sha256) is recognised and ignored, and rows already stored from an overlapping export are skipped by `(account_id, external_id)`.
 - **Amounts** are parsed as text into pence, never via floating point. Dates are read day-first (UK); Monzo times are converted from UK time to UTC, so BST is handled.
+- **The Import page** takes one file, dropped or picked. `importFileProblem` (`src/domain/importing/file.ts`) checks its name and size in the browser and again on the server. After an import it shows the format and account the file was taken for, and how many rows were new, already stored or unreadable.
 - **Unreadable rows** are reported by line number and reason only, never with the row's contents.
 - Each bank's imports go into one "file import" account per bank for now. Merging those with live connections (step 7 above) comes with Milestone 2.
 - Column names were checked against public descriptions of each bank's export, not real files. If your own export is refused, the error message lists its columns so the format can be adjusted.
@@ -294,7 +295,8 @@ Planned later, possibly moving to a pg-boss worker: post-processing after each s
   - Monzo's exports carry the same transaction ids as its API (`exportsShareProviderIds`), so overlapping rows merge by id, and later Monzo CSV imports go to the live account.
   - Other banks' exports can't be matched row for row. The account records `imported_through`, the last day the CSVs cover, and live syncs skip everything up to and including it. Later CSV imports for that bank are refused (`LiveAccountImportError`), since they would double up live history.
 - Connecting the same bank again replaces the token on the existing connection and deletes the old one, so history stays on the same accounts.
-- **Disconnect** deletes the stored token and stops syncing. Transactions already stored stay.
+- **Disconnect** deletes the stored token and stops syncing, after a confirm step in the card itself. Transactions already stored stay.
+- **The Accounts page** lists banks first (ones that need reconnecting, then working ones, then disconnected ones), then accounts filled only from CSV files with the days they cover, then the ways to connect, and hidden accounts (`accounts.is_hidden`) last, if there are any. The order is `arrangeAccounts` in `src/domain/connections`. Balances show here and nowhere else.
 - The token field is a password field, is never echoed back, and errors shown on the page are generic. Provider HTTP errors carry only the status code.
 
 ### Token encryption

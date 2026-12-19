@@ -2,7 +2,7 @@ import { randomBytes } from "node:crypto";
 import { beforeEach, describe, expect, it } from "vitest";
 import { DrizzleConnectionRepository } from "../../src/data/connections";
 import type { Database } from "../../src/data/db/client";
-import { accounts, balanceSnapshots, connections, institutions } from "../../src/data/db/schema";
+import { accounts, balanceSnapshots, connections, institutions, transactions } from "../../src/data/db/schema";
 import { EncryptedCredentialStore } from "../../src/data/encryption/encrypted-credential-store";
 import { DrizzleReferenceDataRepository } from "../../src/data/repositories/drizzle-reference-data-repository";
 import { connectWithCredentials, disconnect } from "../../src/domain/connections";
@@ -45,6 +45,39 @@ describe("DrizzleConnectionRepository (PGlite)", () => {
     expect(list[0]).toMatchObject({ id, institutionName: expect.any(String), integration: "starling_pat", status: "active" });
     expect(list[0]!.accounts).toEqual([expect.objectContaining({ displayName: "Starling Personal", balanceMinor: 250 })]);
     expect((await db.select().from(institutions)).length).toBeGreaterThan(0);
+  });
+
+  it("lists CSV-only and hidden accounts with the days they cover", async () => {
+    const live = await repo.create("starling", "starling_pat", (await credentials.save({ accessToken: "fake-token" })));
+    const [file] = await db.insert(connections).values({ institutionId: "amex_uk", integration: "file_import" }).returning();
+    const [amex] = await db
+      .insert(accounts)
+      .values([
+        { connectionId: file!.id, externalId: "file:amex", type: "credit_card", displayName: "Amex" },
+        { connectionId: live, externalId: "a", type: "current", displayName: "Shown" },
+        { connectionId: live, externalId: "b", type: "savings", displayName: "Old pot", isHidden: true },
+      ])
+      .returning();
+    const row = (n: number, localDate: string, status: "booked" | "reversed" = "booked") => ({
+      accountId: amex!.id,
+      externalId: `t${n}`,
+      status,
+      occurredAt: new Date(`${localDate}T12:00:00Z`),
+      localDate,
+      amountMinor: -100,
+      currency: "GBP",
+      description: "EXAMPLE",
+      descriptionRaw: "EXAMPLE",
+      fingerprint: `f${n}`,
+      kind: "card_purchase" as const,
+    });
+    await db.insert(transactions).values([row(1, "2030-01-05"), row(2, "2030-03-01"), row(3, "2030-04-01", "reversed")]);
+
+    const list = await repo.listOtherAccounts();
+    expect(list.map((a) => [a.displayName, a.isHidden, a.transactions, a.firstDay, a.lastDay])).toEqual([
+      ["Amex", false, 2, "2030-01-05", "2030-03-01"],
+      ["Old pot", true, 0, null, null],
+    ]);
   });
 
   it("disconnect deletes the stored token and reconnect reuses the connection", async () => {

@@ -1,5 +1,17 @@
 import type { ConnectionStatus, Integration } from "../model/values";
 
+/** An account the Accounts page lists apart from the live connections: filled from CSV files, or hidden. */
+export interface OtherAccount {
+  id: string;
+  displayName: string;
+  institutionName: string;
+  isHidden: boolean;
+  transactions: number;
+  /** The days its transactions cover, "YYYY-MM-DD"; null when it has none. */
+  firstDay: string | null;
+  lastDay: string | null;
+}
+
 /** One row of the Accounts page: a bank connection and how its syncing is going. */
 export interface ConnectionSummary {
   id: string;

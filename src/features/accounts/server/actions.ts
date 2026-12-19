@@ -68,13 +68,19 @@ export async function syncNow(_prev: ConnectState, form: FormData): Promise<Conn
   }
 }
 
-export async function disconnectConnection(form: FormData): Promise<void> {
+export async function disconnectConnection(_prev: ConnectState, form: FormData): Promise<ConnectState> {
   await requireSession();
   const id = form.get("connectionId");
-  if (typeof id !== "string") return;
+  if (typeof id !== "string") return { ok: false, error: "Unknown connection." };
   const { repo, credentials } = accountsDeps();
-  await disconnect({ repo, credentials }, id);
+  try {
+    await disconnect({ repo, credentials }, id);
+  } catch (e) {
+    console.error("Disconnect failed:", e instanceof Error ? e.name : "unknown error");
+    return { ok: false, error: "Couldn't disconnect. Please try again." };
+  }
   refresh();
+  return { ok: true, message: "Disconnected." };
 }
 
 /**

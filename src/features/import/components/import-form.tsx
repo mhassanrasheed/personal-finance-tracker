@@ -1,81 +1,56 @@
 "use client";
 
-import { CheckCircle2, FileUp } from "lucide-react";
-import Link from "next/link";
-import { useActionState } from "react";
-import { Button, FileInput, Notice, Select } from "@/components/ui";
+import { startTransition, useActionState, useState } from "react";
+import { Button, Field, Notice, Select } from "@/components/ui";
 import { IMPORT_ACCOUNT_CHOICES } from "@/domain/importing";
 import { importCsv, type ImportState } from "../server/actions";
+import { FileDrop } from "./file-drop";
+import { ImportResult } from "./import-result";
 
 export function ImportForm() {
-  const [state, action, pending] = useActionState<ImportState, FormData>(importCsv, null);
+  const [file, setFile] = useState<File | null>(null);
+  const [account, setAccount] = useState("");
+  const [state, action, pending] = useActionState<ImportState, FormData>(async (previous, form) => {
+    const result = await importCsv(previous, form);
+    // After an error the file stays, so you can pick another account and try again.
+    if (result?.ok) {
+      setFile(null);
+      setAccount("");
+    }
+    return result;
+  }, null);
 
   return (
-    <div className="space-y-4">
-      <form action={action} className="flex flex-wrap items-center gap-3">
-        <FileInput
-          name="file"
-          accept=".csv,text/csv"
-          required
-        />
-        <label className="flex items-center gap-2 text-sm">
-          <span className="text-secondary">Account</span>
-          <Select name="account" defaultValue="">
-            <option value="">Detect from file</option>
-            {IMPORT_ACCOUNT_CHOICES.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.label}
-              </option>
-            ))}
-          </Select>
-        </label>
-        <Button type="submit" disabled={pending}>
-          <FileUp className="size-4" />
-          {pending ? "Importing..." : "Import"}
-        </Button>
-      </form>
-
-      {state && !state.ok && (
-        <Notice tone="error">
-          {state.error}
-        </Notice>
-      )}
-
-      {state?.ok && (
-        <div role="status" className="rounded-lg bg-positive-soft p-4 text-sm text-positive">
-          <p className="flex items-center gap-2 font-medium">
-            <CheckCircle2 className="size-4" />
-            {state.summary.status === "already_imported"
-              ? `${state.fileName} was already imported. Nothing changed.`
-              : `${state.summary.inserted} new transaction${state.summary.inserted === 1 ? "" : "s"} added to ${state.summary.account}.`}
-          </p>
-          <ul className="mt-2 space-y-1 pl-6 text-positive">
-            <li>Detected format: {state.summary.format}</li>
-            {state.summary.status === "imported" && state.summary.duplicates > 0 && (
-              <li>{state.summary.duplicates} already stored from an earlier import, skipped</li>
-            )}
-            {state.summary.countriesAdded > 0 && (
-              <li>
-                Added the country to {state.summary.countriesAdded} earlier transaction{state.summary.countriesAdded === 1 ? "" : "s"}, for
-                trips
-              </li>
-            )}
-            {state.summary.skipped.length > 0 && (
-              <li>
-                {state.summary.skipped.length} row{state.summary.skipped.length === 1 ? "" : "s"} could not be read:{" "}
-                {state.summary.skipped
-                  .slice(0, 5)
-                  .map((s) => `line ${s.line} (${s.reason})`)
-                  .join(", ")}
-                {state.summary.skipped.length > 5 ? ", ..." : ""}
-              </li>
-            )}
-          </ul>
-          <Link href="/transactions" className="mt-3 inline-block pl-6 font-medium underline">
-            View transactions
-          </Link>
+    <div className="space-y-5">
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (!file) return;
+          const form = new FormData();
+          form.set("file", file);
+          form.set("account", account);
+          startTransition(() => action(form));
+        }}
+        className="space-y-4"
+      >
+        <FileDrop file={file} onChange={setFile} disabled={pending} />
+        <div className="flex flex-wrap items-end gap-3">
+          <Field label="Bank and account" className="w-full sm:w-64">
+            <Select value={account} onChange={(e) => setAccount(e.target.value)} disabled={pending}>
+              <option value="">Work it out from the file</option>
+              {IMPORT_ACCOUNT_CHOICES.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.label}
+                </option>
+              ))}
+            </Select>
+          </Field>
+          <Button type="submit" disabled={pending || !file} className="w-full sm:w-auto">
+            {pending ? "Importing..." : "Import"}
+          </Button>
         </div>
-      )}
+      </form>
+      {!pending && state && (state.ok ? <ImportResult summary={state.summary} fileName={state.fileName} /> : <Notice tone="error">{state.error}</Notice>)}
     </div>
   );
 }
