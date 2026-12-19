@@ -35,6 +35,7 @@ import {
 import {
   ACCOUNT_TYPES,
   CADENCES,
+  RECURRING_KINDS,
   CATEGORY_SOURCES,
   CONNECTION_STATUSES,
   INSTITUTION_KINDS,
@@ -83,6 +84,7 @@ export const remittanceStatusEnum = pgEnum("remittance_status", REMITTANCE_STATU
 export const syncStatusEnum = pgEnum("sync_status", SYNC_STATUSES);
 
 export const cadenceEnum = pgEnum("cadence", CADENCES);
+export const recurringKindEnum = pgEnum("recurring_kind", RECURRING_KINDS);
 
 
 const timestamps = {
@@ -543,6 +545,21 @@ export const budgets = pgTable(
   (t) => [uniqueIndex("budgets_category_month_uq").on(t.categoryId, t.month)],
 );
 
+/**
+ * What you decided about a recurring payment. Series are found again on each visit (src/domain/recurring), so
+ * a decision hangs on one payment and belongs to whichever series holds it.
+ */
+export const recurringChoices = pgTable("recurring_choices", {
+  transactionId: uuid("transaction_id")
+    .primaryKey()
+    .references(() => transactions.id, { onDelete: "cascade" }),
+  /** Null when only the name was changed. */
+  kind: recurringKindEnum("kind"),
+  name: text("name"),
+  ...timestamps,
+});
+
+/** Not used: recurring payments are worked out from transactions instead of stored. */
 export const recurringSeries = pgTable("recurring_series", {
   id: uuid("id").primaryKey().defaultRandom(),
   merchantId: uuid("merchant_id").references(() => merchants.id),

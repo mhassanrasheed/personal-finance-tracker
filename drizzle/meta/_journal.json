@@ -64,6 +64,13 @@
       "when": 1797708699494,
       "tag": "0008_splitwise",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1797711155914,
+      "tag": "0009_recurring",
+      "breakpoints": true
     }
   ]
 }

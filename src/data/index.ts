@@ -48,3 +48,4 @@ export { DrizzleDashboardRepository } from "./dashboard";
 export { DrizzleBudgetRepository } from "./budgets";
 export { DrizzleLoanRepository } from "./loans";
 export { DrizzleSplitwiseRepository } from "./splitwise";
+export { DrizzleRecurringRepository } from "./recurring";

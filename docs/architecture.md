@@ -123,7 +123,7 @@ Live connections go through one sync engine: `syncConnection` in `src/domain/syn
 7. **Reversals**: a pending row inside the fetch window that the provider no longer returns, with no settled match, becomes `reversed` (a released authorisation) and is hidden.
 8. **Outcome**: each run writes a `sync_runs` row with counts. Expired consent marks the connection `needs_reauth`; other errors keep only the error type, never the provider's message, because it can echo request details.
 9. **Cross-source duplicates** (planned): when a CSV import overlaps live sync for the same account, the `fingerprint` will be used to skip the import row.
-10. **Post-process** after every sync and import (`src/features/post-processing`): classify kind (built), then match transfers, categorise and detect recurring (coming in Milestone 3).
+10. **Post-process** after every sync and import (`src/features/post-processing`): classify kind (built), then match transfers and categorise. Recurring payments are found when you open their page.
 
 ### Kind classification (Milestone 3)
 
@@ -258,6 +258,18 @@ Splitwise doesn't change spending or the Overview. Migration 0008 adds its table
 
 Someone who paid back more than is recorded as lent counts as money you owe, with a notice that earlier lending may be missing. Migration 0007 adds the tables. Logic: `src/domain/loans`; storage: `src/data/loans`; pages: `src/features/loans`.
 
+### Subscriptions and regular bills
+
+**Built:** `/subscriptions` finds payments that repeat. They are worked out from your transactions on each visit, not stored, so imports and re-filed payments show up at once.
+
+- **What is looked at:** card payments, direct debits, standing orders, bank transfers out and fees in pounds, in spending categories. Transfers between your accounts, card and Flex repayments, remittances and loans are left out.
+- **Pattern:** payments to one payee (the merchant key), most of them 6 to 8 days apart (weekly), 12 to 16 (every 2 weeks), 25 to 36 (monthly), 83 to 99 (every 3 months) or 350 to 380 (yearly); the rest may only be skipped ones. It takes 3 payments, 4 for weekly and every 2 weeks, 2 for yearly, and 2 for anything filed under Subscriptions.
+- **Amounts:** bills may change every time. Anything else may change by up to half from one payment to the next. When one payee mixes purchases and subscriptions, payments are split by price and each price is tried alone, with later prices joined on. A payment in another currency is compared in that currency, so a moving exchange rate isn't a price change.
+- **Kind:** filed under Subscriptions is a subscription; direct debits, standing orders, Bills and Rent are regular bills; the rest is "Worth checking" and not counted until you say what it is.
+- **Status:** late once the expected date passes by 3 days (weekly) to 21 (yearly), stopped a full period later. An account is judged up to its last transaction, for at most 35 days, so an export you haven't imported yet doesn't make everything late.
+
+Your decisions (kind, name) are in `recurring_choices` (migration 0009). Each hangs on one payment and belongs to whichever series holds it. The older `recurring_series` table is not used. Logic: `src/domain/recurring`; storage: `src/data/recurring`; page: `src/features/recurring`.
+
 ### Trips
 
 **Built (Milestone 3):** `/trips` finds trips automatically: runs of card payments and cash withdrawals abroad no more than 7 days apart, with at least 3 payments on 2 or more days (or a cash withdrawal), named by country and month ("Pakistan, Dec 2026"). Detected trips aren't stored; saving one with your own name or dates makes it yours, and your trips replace any detected trip they overlap. You can also add a trip by hand. A trip's total counts spending (purchases, cash, fees, less refunds) made outside the UK in those dates, so pound bills paid at home are left out and shown separately. Where a payment was made comes from:
@@ -283,7 +295,7 @@ Each trip leads with its total and shows it by category, country (with what you 
 - **Off switch and cron:** `BACKGROUND_SYNC=off` in `.env` disables the timer; `npm run sync:due` runs one pass and exits (for cron or launchd).
 - Each run writes a `sync_runs` row. The Accounts page shows the last sync and the next automatic one.
 
-Planned later, possibly moving to a pg-boss worker: post-processing after each sync, a daily consent check, recurring detection, budget alerts and nightly encrypted backups.
+Planned later, possibly moving to a pg-boss worker: post-processing after each sync, a daily consent check, budget alerts and nightly encrypted backups.
 
 **Monzo first sync:** Monzo returns full history only within 5 minutes of authorising. The OAuth callback queues an `initial` sync job with top priority that pages through all history before doing anything else.
 

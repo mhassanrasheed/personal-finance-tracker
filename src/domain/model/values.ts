@@ -122,3 +122,7 @@ export type SyncStatus = (typeof SYNC_STATUSES)[number];
 
 export const CADENCES = ["weekly", "fortnightly", "monthly", "quarterly", "yearly"] as const;
 export type Cadence = (typeof CADENCES)[number];
+
+/** What you can say a recurring payment is. "dismissed" means it isn't one. */
+export const RECURRING_KINDS = ["subscription", "bill", "dismissed"] as const;
+export type RecurringKind = (typeof RECURRING_KINDS)[number];
