@@ -1,5 +1,7 @@
 import { PageHeader } from "@/components/ui";
+import { MAX_ROWS_PER_FILE } from "@/domain/categorisation";
 import { loadReview } from "../server/queries";
+import { AiReviewPanel } from "./ai-review-panel";
 import { ReviewGroupCard } from "./review-group-card";
 
 /** Shows this many groups at a time; saving one brings in the next. */
@@ -26,6 +28,7 @@ export async function ReviewPage() {
             {groups.length === 1 ? "" : "s"}
             {groups.length > shown.length ? `. Showing the ${shown.length} biggest.` : "."}
           </p>
+          <AiReviewPanel perFile={MAX_ROWS_PER_FILE} total={total} />
           <ul className="space-y-3">
             {shown.map((g) => (
               <ReviewGroupCard key={g.key} group={g} categories={categories} />

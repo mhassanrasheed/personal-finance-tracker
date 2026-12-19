@@ -23,6 +23,8 @@ export const ReviewRequestItem = z.object({
   description: z.string(),
   counterparty: z.string().nullable(),
   providerCategory: z.string().nullable(),
+  /** The type the app worked out, e.g. "card_purchase". */
+  kind: z.string().optional(),
   currentGuess: z
     .object({ category: z.string(), kind: z.string(), confidence: z.number() })
     .nullable(),

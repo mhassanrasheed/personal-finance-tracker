@@ -41,5 +41,5 @@ export { DrizzleScheduleRepository } from "./scheduling";
 export { channelOf, DrizzleClassificationRepository } from "./classification";
 export { DrizzleTransferRepository } from "./transfers";
 export { DrizzleCategorisationRepository } from "./categorisation";
-export { DrizzleReviewRepository } from "./review";
+export { DrizzleAiReviewRepository, DrizzleReviewRepository } from "./review";
 export { DrizzleTripRepository } from "./trips";

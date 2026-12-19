@@ -9,3 +9,16 @@ export {
   MERCHANT_MIN_USES,
 } from "./categorise-transactions";
 export { merchantKey } from "./merchant-key";
+export {
+  AI_RULE_PRIORITY,
+  type AiAnswer,
+  type AiReviewCategory,
+  AiReviewError,
+  type AiReviewRepository,
+  type AiReviewRow,
+  type AiReviewTarget,
+  type ApplySummary,
+  applyReviewResult,
+  buildReviewRequest,
+  MAX_ROWS_PER_FILE,
+} from "./ai-review";

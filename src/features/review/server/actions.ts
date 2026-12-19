@@ -1,8 +1,8 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { DrizzleCategorisationRepository, DrizzleReviewRepository, getDb } from "@/data";
-import { categoriseTransactions } from "@/domain/categorisation";
+import { DrizzleAiReviewRepository, DrizzleCategorisationRepository, DrizzleReviewRepository, getDb } from "@/data";
+import { AiReviewError, applyReviewResult, categoriseTransactions } from "@/domain/categorisation";
 import { TX_KINDS, type TxKind } from "@/domain/model/values";
 import { parseGroupKey, recategoriseTransaction, resolveReviewGroup, ReviewError } from "@/domain/review";
 import { requireSession } from "@/features/auth";
@@ -71,5 +71,38 @@ export async function changeCategory(_prev: ChangeCategoryState, form: FormData)
     if (e instanceof ReviewError) return { ok: false, error: e.message };
     console.error("Category change failed:", e instanceof Error ? e.name : "unknown error");
     return { ok: false, error: "Couldn't save. Please try again." };
+  }
+}
+
+export type AiImportState =
+  | { ok: true; message: string; insights: string[] }
+  | { ok: false; error: string }
+  | null;
+
+/** The assistant's answer is a small JSON file; anything bigger isn't one. */
+const MAX_RESULT_BYTES = 5 * 1024 * 1024;
+
+/** Imports an AI assistant's answers to a review file. */
+export async function importAiReview(_prev: AiImportState, form: FormData): Promise<AiImportState> {
+  await requireSession();
+  const file = form.get("file");
+  if (!(file instanceof File) || file.size === 0) return { ok: false, error: "Choose the assistant's answer file first." };
+  if (file.size > MAX_RESULT_BYTES) return { ok: false, error: "That file is too big to be an answer file." };
+
+  const db = getDb();
+  try {
+    const s = await applyReviewResult(new DrizzleAiReviewRepository(db), await file.text());
+    // New shop rules also file the shop's other automatic rows.
+    if (s.rulesSaved > 0) await categoriseTransactions(new DrizzleCategorisationRepository(db), { redo: true });
+    revalidatePath("/", "layout");
+    const parts = [`Filed ${s.applied} transaction${s.applied === 1 ? "" : "s"}`];
+    if (s.flagged) parts.push(`${s.flagged} left here to check because the assistant wasn't sure`);
+    if (s.rulesSaved) parts.push(`${s.rulesSaved} shop${s.rulesSaved === 1 ? "" : "s"} will be filed the same way from now on`);
+    if (s.skipped) parts.push(`${s.skipped} skipped (filed by you already, not found, or an unknown category)`);
+    return { ok: true, message: `${parts.join(". ")}.`, insights: s.insights };
+  } catch (e) {
+    if (e instanceof AiReviewError) return { ok: false, error: e.message };
+    console.error("AI review import failed:", e instanceof Error ? e.name : "unknown error");
+    return { ok: false, error: "Couldn't import that file. Nothing was changed. Please try again." };
   }
 }
