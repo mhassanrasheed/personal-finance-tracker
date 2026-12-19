@@ -1,0 +1,159 @@
+import { parseMoneyToMinor } from "../importing/money";
+import { REMITTANCE_PURPOSES, type RemittancePurpose } from "../model/values";
+
+/** A transfer home through LemFi. Amounts in minor units (pence, paisa). */
+export interface Remittance {
+  id: string;
+  /** "YYYY-MM-DD" (UK day). */
+  sentOn: string;
+  /** Pounds converted (what you paid, less the fee). */
+  sendAmountMinor: number;
+  feeMinor: number;
+  receiveAmountMinor: number;
+  receiveCurrency: string;
+  recipientName: string | null;
+  purpose: RemittancePurpose;
+  reference: string | null;
+  notes: string | null;
+  /** The bank payment that paid for it, if found. */
+  fundingTransactionId: string | null;
+  fundingAccount: string | null;
+}
+
+export type RemittanceInput = Omit<Remittance, "id" | "fundingAccount">;
+
+/** A LemFi payment from one of your accounts with no remittance recorded for it yet. */
+export interface WaitingPayment {
+  transactionId: string;
+  localDate: string;
+  /** Positive: what left your account. */
+  paidMinor: number;
+  account: string;
+  description: string;
+}
+
+/** Port: storage for remittances. Implemented in src/data/remittances. */
+export interface RemittanceRepository {
+  list(): Promise<Remittance[]>;
+  /** LemFi payments (kind remittance) not yet tied to a remittance, newest first. */
+  waitingPayments(): Promise<WaitingPayment[]>;
+  create(input: RemittanceInput): Promise<string>;
+  remove(id: string): Promise<boolean>;
+}
+
+export class RemittanceInputError extends Error {
+  override name = "RemittanceInputError";
+}
+
+/** You paid, in pounds: the converted amount plus the fee. */
+export const totalPaidMinor = (r: Pick<Remittance, "sendAmountMinor" | "feeMinor">) => r.sendAmountMinor + r.feeMinor;
+
+/** Rupees per pound on the converted amount, e.g. 372.45. */
+export function rateOf(r: Pick<Remittance, "sendAmountMinor" | "receiveAmountMinor">): number {
+  return r.sendAmountMinor > 0 ? Math.round((r.receiveAmountMinor / r.sendAmountMinor) * 100) / 100 : 0;
+}
+
+/** Rupees per pound on everything you paid, fee included: the rate you really got. */
+export function effectiveRateOf(r: Pick<Remittance, "sendAmountMinor" | "feeMinor" | "receiveAmountMinor">): number {
+  const paid = totalPaidMinor(r);
+  return paid > 0 ? Math.round((r.receiveAmountMinor / paid) * 100) / 100 : 0;
+}
+
+const DATE = /^\d{4}-\d{2}-\d{2}$/;
+const text = (v: unknown, max: number) => {
+  const s = typeof v === "string" ? v.trim() : "";
+  return s === "" ? null : s.slice(0, max);
+};
+
+function money(v: unknown, what: string, allowZero = false): number {
+  const m = parseMoneyToMinor(typeof v === "string" ? v : undefined);
+  if (m === null || m < 0 || (!allowZero && m === 0)) throw new RemittanceInputError(`Enter ${what} as a number, like 250 or 250.00.`);
+  return m;
+}
+
+/**
+ * Reads the form. You enter what you paid (as the bank shows it), the fee and the rupees received;
+ * the converted amount is what you paid less the fee.
+ */
+export function parseRemittanceInput(form: Record<string, unknown>, today: string): RemittanceInput {
+  const sentOn = typeof form.sentOn === "string" ? form.sentOn : "";
+  if (!DATE.test(sentOn) || Number.isNaN(Date.parse(`${sentOn}T00:00:00Z`))) throw new RemittanceInputError("Enter the date you sent it.");
+  if (sentOn > today) throw new RemittanceInputError("The date can't be in the future.");
+  const paid = money(form.paid, "what you paid");
+  const fee = money(form.fee || "0", "the fee", true);
+  if (fee >= paid) throw new RemittanceInputError("The fee must be less than what you paid.");
+  const received = money(form.received, "the rupees received");
+  const purpose = (REMITTANCE_PURPOSES as readonly string[]).includes(form.purpose as string) ? (form.purpose as RemittancePurpose) : "family";
+  const funding = typeof form.fundingTransactionId === "string" && form.fundingTransactionId !== "" ? form.fundingTransactionId : null;
+  return {
+    sentOn,
+    sendAmountMinor: paid - fee,
+    feeMinor: fee,
+    receiveAmountMinor: received,
+    receiveCurrency: "PKR",
+    recipientName: text(form.recipient, 80),
+    purpose,
+    reference: text(form.reference, 60),
+    notes: text(form.notes, 500),
+    fundingTransactionId: funding,
+  };
+}
+
+/** How many days apart a LemFi bank payment and the remittance it paid for can be. */
+export const FUNDING_DAYS = 3;
+const day = (d: string) => Date.parse(`${d}T00:00:00Z`) / 86_400_000;
+
+/**
+ * Finds the bank payment that paid for a remittance entered by hand: the only waiting LemFi payment
+ * of the same total within a few days. If there are two, neither is picked.
+ */
+export function findFunding(input: Pick<RemittanceInput, "sentOn" | "sendAmountMinor" | "feeMinor">, waiting: readonly WaitingPayment[]): string | null {
+  const total = totalPaidMinor(input);
+  const hits = waiting.filter((w) => w.paidMinor === total && Math.abs(day(w.localDate) - day(input.sentOn)) <= FUNDING_DAYS);
+  return hits.length === 1 ? hits[0]!.transactionId : null;
+}
+
+/** Records a remittance, tying it to its bank payment when it can. */
+export async function recordRemittance(repo: RemittanceRepository, input: RemittanceInput): Promise<{ id: string; linked: boolean }> {
+  const waiting = await repo.waitingPayments();
+  let fundingTransactionId = input.fundingTransactionId;
+  if (fundingTransactionId) {
+    if (!waiting.some((w) => w.transactionId === fundingTransactionId)) throw new RemittanceInputError("That bank payment already has a remittance.");
+  } else {
+    fundingTransactionId = findFunding(input, waiting);
+  }
+  const id = await repo.create({ ...input, fundingTransactionId });
+  return { id, linked: fundingTransactionId !== null };
+}
+
+export interface PeriodTotal {
+  /** "2030" or "2030-12". */
+  key: string;
+  count: number;
+  paidMinor: number;
+  feeMinor: number;
+  receivedMinor: number;
+  /** Rupees per pound over the period, fee included. */
+  effectiveRate: number;
+}
+
+function totals(rows: readonly Remittance[], keyOf: (r: Remittance) => string): PeriodTotal[] {
+  const map = new Map<string, PeriodTotal>();
+  for (const r of rows) {
+    const key = keyOf(r);
+    const t = map.get(key) ?? { key, count: 0, paidMinor: 0, feeMinor: 0, receivedMinor: 0, effectiveRate: 0 };
+    t.count += 1;
+    t.paidMinor += totalPaidMinor(r);
+    t.feeMinor += r.feeMinor;
+    t.receivedMinor += r.receiveAmountMinor;
+    map.set(key, t);
+  }
+  return [...map.values()]
+    .map((t) => ({ ...t, effectiveRate: t.paidMinor > 0 ? Math.round((t.receivedMinor / t.paidMinor) * 100) / 100 : 0 }))
+    .sort((a, b) => b.key.localeCompare(a.key));
+}
+
+/** Totals by year and by month, newest first. */
+export function summariseRemittances(rows: readonly Remittance[]): { byYear: PeriodTotal[]; byMonth: PeriodTotal[] } {
+  return { byYear: totals(rows, (r) => r.sentOn.slice(0, 4)), byMonth: totals(rows, (r) => r.sentOn.slice(0, 7)) };
+}

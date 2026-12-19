@@ -43,3 +43,4 @@ export { DrizzleManualTransferRepository, DrizzleTransferRepository } from "./tr
 export { DrizzleCategorisationRepository } from "./categorisation";
 export { DrizzleAiReviewRepository, DrizzleReviewRepository } from "./review";
 export { DrizzleTripRepository } from "./trips";
+export { DrizzleRemittanceRepository } from "./remittances";
