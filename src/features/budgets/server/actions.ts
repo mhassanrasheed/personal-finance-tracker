@@ -27,5 +27,6 @@ export async function saveBudget(_prev: BudgetFormState, form: FormData): Promis
     return { ok: false, error: "Couldn't save the budget. Please try again.", limit };
   }
   revalidatePath("/budgets");
+  revalidatePath("/");
   return { ok: true };
 }

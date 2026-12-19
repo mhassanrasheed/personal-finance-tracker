@@ -212,6 +212,7 @@ LemFi's statement doesn't show rupees received, so those stay empty unless you a
 - money in (income and interest) and money sent abroad (remittances);
 - a bar per period for the last 12 months, 12 weeks or 14 days, each opening that period, with the running one striped, and the same figures as a table;
 - spending by top-level category (children roll up), each linking to its transactions for that month, adding up to the total spent (refunds in categories that came out at zero or less get a line of their own);
+- for a month with budgets set, the total spent against the total budgeted, how many budgets are over or near, and each budgeted category's limit and status (worked out by the budgets module; a day or week only links to Budgets);
 - the period's 5 biggest payments;
 - a reminder linking to Review while transactions still need a category.
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { BudgetInputError, type BudgetCategory, type BudgetRepository, loadBudgets, MAX_LIMIT_MINOR, parseLimit, progressOf, removeBudget, setBudget } from "../../src/domain/budgets";
+import { BudgetInputError, type BudgetCategory, type BudgetRepository, countStatuses, loadBudgets, MAX_LIMIT_MINOR, parseLimit, progressOf, removeBudget, setBudget } from "../../src/domain/budgets";
 import type { DashboardRow } from "../../src/domain/dashboard";
 
 let n = 0;
@@ -65,6 +65,13 @@ describe("progressOf", () => {
 
   it("copes with refunds bigger than the spending", () => {
     expect(progressOf(10000, -500, 0.5)).toMatchObject({ share: 0, remainingMinor: 10500, status: "under" });
+  });
+});
+
+describe("countStatuses", () => {
+  it("counts the budgets with each status", () => {
+    expect(countStatuses([{ status: "over" }, { status: "near" }, { status: "near" }])).toEqual({ under: 0, near: 2, over: 1 });
+    expect(countStatuses([])).toEqual({ under: 0, near: 0, over: 0 });
   });
 });
 

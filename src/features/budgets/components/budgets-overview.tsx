@@ -64,7 +64,7 @@ export function BudgetsOverview({ budgets }: { budgets: MonthBudgets }) {
 
       {total ? <Total budgets={budgets} total={total} /> : <EmptyState>No budgets yet. Set a monthly limit for a category below to start.</EmptyState>}
 
-      <div className="mt-4 grid items-start gap-4 lg:grid-cols-5">
+      <div className="mt-4 grid grid-cols-1 items-start gap-4 lg:grid-cols-5">
         {budgeted.length > 0 && (
           <Card className="sm:p-6 lg:col-span-3">
             <h2 className="text-sm font-medium">Your budgets</h2>

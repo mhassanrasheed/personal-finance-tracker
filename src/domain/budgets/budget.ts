@@ -72,6 +72,13 @@ export interface MonthBudgets {
   notBudgetedMinor: number;
 }
 
+/** How many budgets have each status. */
+export function countStatuses(budgets: readonly Pick<BudgetProgress, "status">[]): Record<BudgetStatus, number> {
+  const counts = { under: 0, near: 0, over: 0 };
+  for (const b of budgets) counts[b.status] += 1;
+  return counts;
+}
+
 /** Days from one day to another, both included. */
 function daysBetween(from: string, to: string): number {
   let n = 1;

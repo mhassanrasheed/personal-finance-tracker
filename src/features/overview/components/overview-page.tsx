@@ -8,7 +8,7 @@ type SearchParams = Promise<Record<string, string | string[] | undefined>>;
 
 /** The Overview: spending for a day, week or month, compared with the one before, over time and by category. */
 export async function OverviewPage({ searchParams }: { searchParams: SearchParams }) {
-  const { dashboard } = await loadOverview(await searchParams);
+  const { dashboard, budgets } = await loadOverview(await searchParams);
   const { toReview } = dashboard;
 
   return (
@@ -24,7 +24,7 @@ export async function OverviewPage({ searchParams }: { searchParams: SearchParam
           </span>
         </Link>
       )}
-      <OverviewDashboard dashboard={dashboard} />
+      <OverviewDashboard dashboard={dashboard} budgets={budgets} />
     </>
   );
 }

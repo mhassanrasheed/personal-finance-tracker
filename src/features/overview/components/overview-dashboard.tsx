@@ -1,6 +1,8 @@
 import Link from "next/link";
 import { Card, formatMoney } from "@/components/ui";
+import type { MonthBudgets } from "@/domain/budgets";
 import type { Dashboard } from "@/domain/dashboard";
+import { BudgetSummary } from "@/features/budgets";
 import { BiggestPayments } from "./biggest-payments";
 import { CategoryBreakdown } from "./category-breakdown";
 import { periodName } from "./labels";
@@ -46,8 +48,8 @@ function SideFigure({ label, minor, children }: { label: string; minor: number; 
   );
 }
 
-/** Everything on the Overview that follows the chosen period. */
-export function OverviewDashboard({ dashboard }: { dashboard: Dashboard }) {
+/** Everything on the Overview that follows the chosen period. `budgets` is null for a day or week. */
+export function OverviewDashboard({ dashboard, budgets }: { dashboard: Dashboard; budgets: MonthBudgets | null }) {
   const { period, current, throughDay } = dashboard;
   const running = throughDay !== null;
 
@@ -71,16 +73,30 @@ export function OverviewDashboard({ dashboard }: { dashboard: Dashboard }) {
             </SideFigure>
           </dl>
         </div>
+        {budgets?.total && (
+          <div className="mt-6 border-t border-line pt-5">
+            <BudgetSummary budgets={budgets} />
+          </div>
+        )}
         <div className="mt-6 border-t border-line pt-5">
           <SpendingTrend period={period} trend={dashboard.trend} throughDay={throughDay} hrefFor={(start) => overviewHref(period, start)} />
         </div>
       </Card>
 
-      <div className="mt-4 grid items-start gap-4 lg:grid-cols-5">
+      <div className="mt-4 grid grid-cols-1 items-start gap-4 lg:grid-cols-5">
         <Card className="sm:p-6 lg:col-span-3">
-          <h2 className="mb-3 text-sm font-medium">By category</h2>
+          <div className="mb-3 flex items-baseline justify-between gap-4 text-sm">
+            <h2 className="font-medium">By category</h2>
+            {!budgets?.total && (
+              <Link href="/budgets" className="text-secondary hover:text-ink hover:underline">
+                {budgets ? "Set budgets" : "Budgets"}
+              </Link>
+            )}
+          </div>
           <CategoryBreakdown
             rows={dashboard.byCategory}
+            budgets={budgets?.budgeted ?? []}
+            running={running}
             month={current.start.slice(0, 7)}
             unlistedRefundsMinor={dashboard.unlistedRefundsMinor}
             totalMinor={current.spentMinor}

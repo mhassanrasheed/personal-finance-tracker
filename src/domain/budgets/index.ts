@@ -4,6 +4,7 @@ export {
   type BudgetProgress,
   type BudgetRepository,
   type BudgetStatus,
+  countStatuses,
   loadBudgets,
   MAX_LIMIT_MINOR,
   type MonthBudgets,

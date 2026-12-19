@@ -1,25 +1,37 @@
 import Link from "next/link";
 import { formatMoney } from "@/components/ui";
+import type { MonthBudgets } from "@/domain/budgets";
 import type { CategorySpend } from "@/domain/dashboard";
+import { CompactBudgetStatus } from "@/features/budgets";
 
-/** Categories biggest first, each with a bar for its share of the spending, linking to its transactions, and the total. */
+/**
+ * Categories biggest first, each with a bar for its share of the spending, linking to its transactions, and the total.
+ * A category with a budget also shows its limit and where it stands.
+ */
 export function CategoryBreakdown({
   rows,
+  budgets,
+  running,
   month,
   unlistedRefundsMinor,
   totalMinor,
 }: {
   rows: CategorySpend[];
+  budgets: MonthBudgets["budgeted"];
+  /** Whether the period is still in progress. */
+  running: boolean;
   month: string;
   unlistedRefundsMinor: number;
   totalMinor: number;
 }) {
   if (rows.length === 0) return <p className="text-sm text-muted">No spending in this period</p>;
+  const budgetOf = new Map(budgets.map((b) => [b.id, b]));
   return (
     <>
       <ul className="space-y-1 text-sm">
         {rows.map((c) => {
           const share = `${Math.round(c.share * 100)}%`;
+          const budget = c.categoryId ? budgetOf.get(c.categoryId) : undefined;
           const content = (
             <>
               <span className="flex items-baseline gap-3">
@@ -30,6 +42,11 @@ export function CategoryBreakdown({
               <span className="mt-1 block h-1 rounded-full bg-raised">
                 <span className="block h-full min-w-1 rounded-full bg-bar" style={{ width: `${c.share * 100}%` }} />
               </span>
+              {budget && (
+                <span className="mt-1.5 block">
+                  <CompactBudgetStatus progress={budget} running={running} />
+                </span>
+              )}
             </>
           );
           return (
