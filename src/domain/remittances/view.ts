@@ -10,6 +10,8 @@ export const RECENT_TRANSFERS = 12;
 export interface RemittanceView {
   /** The Insights tab rather than the list of transfers. */
   insights: boolean;
+  /** The year whose months the home expenses section lists; null for the latest. */
+  homeYear: string | null;
   by: TotalsBy;
   /** List every transfer, not just the latest ones. */
   all: boolean;
@@ -19,13 +21,14 @@ const first = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v
 
 export function parseRemittanceView(params: Record<string, string | string[] | undefined>): RemittanceView {
   const by = first(params.by);
-  return { insights: first(params.view) === "insights", by: by && Object.hasOwn(TOTALS_BY, by) ? (by as TotalsBy) : "purpose", all: first(params.history) === "all" };
+  const home = first(params.home);
+  return { insights: first(params.view) === "insights", homeYear: home && /^\d{4}$/.test(home) ? home : null, by: by && Object.hasOwn(TOTALS_BY, by) ? (by as TotalsBy) : "purpose", all: first(params.history) === "all" };
 }
 
 /** The page's address for a view, leaving out what is the default. */
 export function remittanceHref(view: RemittanceView): string {
   const q = new URLSearchParams(
-    view.insights ? { view: "insights" } : { ...(view.by !== "purpose" && { by: view.by }), ...(view.all && { history: "all" }) },
+    view.insights ? { view: "insights", ...(view.homeYear && { home: view.homeYear }) } : { ...(view.by !== "purpose" && { by: view.by }), ...(view.all && { history: "all" }) },
   ).toString();
   return `/remittances${q ? `?${q}` : ""}`;
 }

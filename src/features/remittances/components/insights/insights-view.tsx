@@ -1,6 +1,7 @@
 import { Card, EmptyState, formatMoney, LeadFigure, SideFigure, SideFigures } from "@/components/ui";
-import { PURPOSE_LABELS, type RemittanceInsights, TOP_RECIPIENTS, totalPaidMinor } from "@/domain/remittances";
+import { type HomeExpenses, PURPOSE_LABELS, type RemittanceInsights, type RemittanceView, TOP_RECIPIENTS, totalPaidMinor } from "@/domain/remittances";
 import { formatDate, transfers } from "../format";
+import { HomeExpensesSection } from "./home-expenses";
 import { change, monthShortYear, ordinal, percent, rateText } from "./labels";
 import { PurposeChart, PurposeLegend, usedPurposes } from "./purpose-chart";
 import { PURPOSE_COLOUR } from "./purpose-colours";
@@ -28,7 +29,7 @@ function ShowTable({ children }: { children: React.ReactNode }) {
 }
 
 /** Trends in what you send home: by month and purpose, by year, to whom, at what rate and as a share of income. */
-export function InsightsView({ s }: { s: RemittanceInsights }) {
+export function InsightsView({ s, home, view }: { s: RemittanceInsights; home: HomeExpenses; view: RemittanceView }) {
   if (s.total === 0) return <EmptyState>No transfers recorded yet. Import a LemFi statement on the Transfers tab to see trends.</EmptyState>;
   const ytd = s.yearToDate;
   const before = Number(ytd.year) - 1;
@@ -192,6 +193,8 @@ export function InsightsView({ s }: { s: RemittanceInsights }) {
           {s.fees.cheapest && s.fees.dearest && ` Lowest fees in ${monthShortYear(s.fees.cheapest.month)} (${percent(s.fees.cheapest.feeShare, 1)}), highest in ${monthShortYear(s.fees.dearest.month)} (${percent(s.fees.dearest.feeShare, 1)}).`}
         </p>
       </Card>
+
+      <HomeExpensesSection home={home} view={view} />
 
       <Card className="sm:p-6">
           <h2 className="mb-4 text-sm font-medium">Who you send to</h2>

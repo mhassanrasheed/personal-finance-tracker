@@ -24,12 +24,12 @@ export async function RemittancesPage({ searchParams }: { searchParams: SearchPa
     </div>
   );
   if (view.insights) {
-    const insights = await loadInsights();
+    const { insights, home } = await loadInsights();
     return (
       <>
         <PageHeader title="Remittances" description="Trends in the money you send home: by purpose, by year, to whom and at what rate." />
         {tabs}
-        <InsightsView s={insights} />
+        <InsightsView s={insights} home={home} view={view} />
       </>
     );
   }

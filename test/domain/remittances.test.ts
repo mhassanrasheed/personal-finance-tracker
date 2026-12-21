@@ -144,13 +144,16 @@ describe("yearToDate", () => {
 
 describe("remittance page view", () => {
   it("reads the address and leaves defaults out of it", () => {
-    expect(parseRemittanceView({})).toEqual({ insights: false, by: "purpose", all: false });
-    expect(parseRemittanceView({ by: "month", history: "all" })).toEqual({ insights: false, by: "month", all: true });
+    expect(parseRemittanceView({})).toEqual({ insights: false, homeYear: null, by: "purpose", all: false });
+    expect(parseRemittanceView({ by: "month", history: "all" })).toEqual({ insights: false, homeYear: null, by: "month", all: true });
+    expect(parseRemittanceView({ view: "insights", home: "2029" }).homeYear).toBe("2029");
+    expect(parseRemittanceView({ home: "x" }).homeYear).toBeNull();
     expect(parseRemittanceView({ view: "insights" }).insights).toBe(true);
     expect(parseRemittanceView({ by: "toString" }).by).toBe("purpose");
-    expect(remittanceHref({ insights: false, by: "purpose", all: false })).toBe("/remittances");
-    expect(remittanceHref({ insights: false, by: "year", all: true })).toBe("/remittances?by=year&history=all");
-    expect(remittanceHref({ insights: true, by: "year", all: true })).toBe("/remittances?view=insights");
+    expect(remittanceHref({ insights: false, homeYear: null, by: "purpose", all: false })).toBe("/remittances");
+    expect(remittanceHref({ insights: false, homeYear: "2029", by: "year", all: true })).toBe("/remittances?by=year&history=all");
+    expect(remittanceHref({ insights: true, homeYear: null, by: "year", all: true })).toBe("/remittances?view=insights");
+    expect(remittanceHref({ insights: true, homeYear: "2029", by: "year", all: true })).toBe("/remittances?view=insights&home=2029");
   });
   it("groups the latest transfers by year, with each year's whole total", () => {
     const rows = [r("2030-03-01", 300, 0, null), r("2029-12-01", 200, 0, null), r("2029-11-01", 100, 0, null)];

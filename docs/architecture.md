@@ -264,6 +264,7 @@ Migration 0008 adds its table. Reading the file: `src/domain/splitwise`; storage
 - Loans are shown as their own purpose; as on the Overview and Savings they aren't part of "sent home".
 - Share of income comes from the Savings page's months (bank payments, loans left out), so the two pages agree.
 - Habits (median and average transfer, transfers a month, the usual days), fees where recorded, rupees per pound where the rupees are entered (the rest are counted and left out), recipients (names merged on the Loans page count as one person) and the biggest transfers.
+- Home expenses (`homeExpenses`): per year the total for purpose "home", transfers, a month on average (months so far for this year), change on the year before (this year against last year up to the same day) and share of all sent, with a yearly bar chart and a month-by-month list for a chosen year (`?home=YYYY`).
 - Purposes keep one colour each, in a fixed order (`--purpose-1` to `--purpose-7` in `globals.css`), checked for colour-blind separation in light and dark; every chart has a legend and a table.
 
 ### Savings: what you keep each month

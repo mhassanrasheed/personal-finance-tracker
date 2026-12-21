@@ -1,7 +1,7 @@
 import "server-only";
 import { DrizzleDashboardRepository, DrizzleLoanRepository, DrizzleRemittanceRepository, getDb } from "@/data";
 import { todayUk } from "@/domain/importing";
-import { remittanceInsights, summariseRemittances, yearToDate } from "@/domain/remittances";
+import { homeExpenses, remittanceInsights, summariseRemittances, yearToDate } from "@/domain/remittances";
 import { loadSavings } from "@/domain/savings";
 import { sharedDashboard } from "@/domain/shared-spending";
 import { requireSession } from "@/features/auth";
@@ -27,5 +27,5 @@ export async function loadInsights() {
     loadSavings(sharedDashboard(new DrizzleDashboardRepository(db), await sharedSpending()), today, false),
   ]);
   const income = savings.months.map((m) => ({ month: m.month, incomeMinor: m.incomeMinor, sentHomeMinor: m.sentHomeMinor }));
-  return remittanceInsights(list, { today, people, names, income });
+  return { insights: remittanceInsights(list, { today, people, names, income }), home: homeExpenses(list, today) };
 }
