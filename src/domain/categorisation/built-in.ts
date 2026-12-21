@@ -38,6 +38,19 @@ export const BUILT_IN_MERCHANTS: readonly { pattern: RegExp; slug: string }[] = 
 ];
 
 /**
+ * Investment platforms, matched as whole words in the description or payee. Money paid to one is investing,
+ * money back from one is taken out of investments: neither is spending or income.
+ */
+export const INVESTMENT_PLATFORMS: RegExp =
+  /\b(trading ?212|vanguard|freetrade|hargreaves lansdown|aj ?bell|investengine|moneybox|nutmeg|chip financial|getchip|plum fintech|withplum|interactive brokers|etoro|wealthify|lightyear)\b/i;
+
+export const INVESTING = "savings-investments.investing";
+export const INVESTMENT_WITHDRAWN = "savings-investments.withdrawn";
+
+/** True when a payment or payee names an investment platform. */
+export const isInvestmentPlatform = (text: string) => INVESTMENT_PLATFORMS.test(text);
+
+/**
  * Monzo and Starling category codes (compared lower-cased) mapped to ours. Codes that say too little
  * (Monzo "general", Starling "PAYMENTS") or that the kind already covers (income, savings) are left out.
  */

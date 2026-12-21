@@ -79,7 +79,15 @@ export const DEFAULT_CATEGORIES: readonly CategoryNode[] = [
       { slug: "loans.repaying", name: "Paying back a loan" },
     ],
   },
-  { slug: "savings-investments", name: "Savings and investments", isSpending: false },
+  {
+    slug: "savings-investments",
+    name: "Savings and investments",
+    isSpending: false,
+    children: [
+      { slug: "savings-investments.investing", name: "Investing" },
+      { slug: "savings-investments.withdrawn", name: "Taken out of investments" },
+    ],
+  },
   { slug: "transfers", name: "Transfers between my accounts", isSpending: false },
   { slug: "debt-repayments", name: "Credit card and Flex repayments", isSpending: false },
   { slug: "income", name: "Income", isSpending: false, children: [{ slug: "income.salary", name: "Salary" }] },

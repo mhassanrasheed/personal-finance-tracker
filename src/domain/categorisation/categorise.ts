@@ -1,5 +1,5 @@
 import type { CategorySource, RuleMatch, TxKind } from "../model/values";
-import { BUILT_IN_MERCHANTS, KIND_CATEGORY, PROVIDER_CATEGORY } from "./built-in";
+import { BUILT_IN_MERCHANTS, INVESTING, INVESTMENT_WITHDRAWN, isInvestmentPlatform, KIND_CATEGORY, PROVIDER_CATEGORY } from "./built-in";
 
 /** A category rule as the categoriser sees it (your rules and learned ones). */
 export interface CategoryRule {
@@ -73,7 +73,7 @@ function matches(rule: CategoryRule, t: CategoriseInput): boolean {
 
 /**
  * Picks a category, stopping at the first confident answer:
- * kind (transfers, savings, repayments, income...), your rules, the merchant's usual category,
+ * your rules, investment platforms, kind (transfers, savings, repayments, income...), the merchant's usual category,
  * well-known merchants, the bank's own category, and finally "Other" flagged for review.
  * Pure: everything it needs is passed in. Rows you categorised by hand never reach it.
  */
@@ -96,7 +96,14 @@ export function categorise(t: CategoriseInput, ctx: CategoriseContext): Categori
     };
   }
 
-  // 2. The kind decides for money that isn't spending.
+  // 2. Money to or from an investment platform is investing, whatever the bank calls it.
+  const text = `${t.description} ${t.counterparty ?? ""}`;
+  if (t.amountMinor !== 0 && isInvestmentPlatform(text)) {
+    const r = bySlug(t.amountMinor < 0 ? INVESTING : INVESTMENT_WITHDRAWN, "rule");
+    if (r) return r;
+  }
+
+  // 3. The kind decides for money that isn't spending.
   const kindSlug = KIND_CATEGORY[t.kind];
   if (kindSlug) {
     const slug = t.kind === "income" && SALARY.test(`${t.description} ${t.counterparty ?? ""}`) ? "income.salary" : kindSlug;
@@ -104,14 +111,13 @@ export function categorise(t: CategoriseInput, ctx: CategoriseContext): Categori
     if (r) return r;
   }
 
-  // 3. The merchant's usual category, learned from your history.
+  // 4. The merchant's usual category, learned from your history.
   if (t.merchantId) {
     const categoryId = ctx.merchantDefaults.get(t.merchantId);
     if (categoryId) return { categoryId, source: "rule", ruleId: null, needsReview: false };
   }
 
-  // 4. Well-known merchants.
-  const text = `${t.description} ${t.counterparty ?? ""}`;
+  // 5. Well-known merchants.
   for (const m of BUILT_IN_MERCHANTS) {
     if (m.pattern.test(text)) {
       const r = bySlug(m.slug, "rule");
@@ -119,14 +125,14 @@ export function categorise(t: CategoriseInput, ctx: CategoriseContext): Categori
     }
   }
 
-  // 5. The bank's own category (Monzo, Starling).
+  // 6. The bank's own category (Monzo, Starling).
   const provider = t.providerCategory ? PROVIDER_CATEGORY[t.providerCategory.toLowerCase()] : undefined;
   if (provider) {
     const r = bySlug(provider, "provider");
     if (r) return r;
   }
 
-  // 6. Don't know: "Other", flagged for review (and the AI review export).
+  // 7. Don't know: "Other", flagged for review (and the AI review export).
   const other = id("other");
   if (!other) throw new Error('The "other" category is missing. Run npm run db:seed.');
   return { categoryId: other, source: "default", ruleId: null, needsReview: true };

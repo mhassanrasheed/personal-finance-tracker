@@ -1,5 +1,5 @@
 export * from "./ai-review-format";
-export { BUILT_IN_MERCHANTS, KIND_CATEGORY, PROVIDER_CATEGORY } from "./built-in";
+export { BUILT_IN_MERCHANTS, INVESTING, INVESTMENT_PLATFORMS, INVESTMENT_WITHDRAWN, isInvestmentPlatform, KIND_CATEGORY, PROVIDER_CATEGORY } from "./built-in";
 export { type CategoriseInput, type CategoriseResult, type CategoryRule, categorise, type CategoriseContext } from "./categorise";
 export {
   type CategorisationRepository,

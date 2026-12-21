@@ -9,7 +9,7 @@ import {
   merchantKey,
 } from "../../src/domain/categorisation";
 
-const SLUGS = ["groceries", "eating-out", "eating-out.coffee", "transfers", "income", "income.salary", "debt-repayments", "savings-investments", "shopping", "other", "bills"];
+const SLUGS = ["groceries", "eating-out", "eating-out.coffee", "transfers", "income", "income.salary", "debt-repayments", "savings-investments", "savings-investments.investing", "savings-investments.withdrawn", "shopping", "other", "bills"];
 const categoryIdBySlug = new Map(SLUGS.map((s) => [s, `cat:${s}`]));
 const ctx = (rules: CategoryRule[] = [], merchantDefaults = new Map<string, string>()) => ({ rules, categoryIdBySlug, merchantDefaults });
 
@@ -49,6 +49,15 @@ describe("merchantKey", () => {
 });
 
 describe("categorise", () => {
+  it("files money to and from investment platforms as investing, whatever the kind, after your own rules", () => {
+    expect(categorise({ ...base, description: "TRADING 212" }, ctx())).toMatchObject({ categoryId: "cat:savings-investments.investing", source: "rule" });
+    expect(categorise({ ...base, kind: "standing_order", description: "SO", counterparty: "Vanguard Asset Services" }, ctx()).categoryId).toBe("cat:savings-investments.investing");
+    expect(categorise({ ...base, kind: "income", amountMinor: 5000, description: "TRADING212 WITHDRAWAL" }, ctx()).categoryId).toBe("cat:savings-investments.withdrawn");
+    expect(categorise({ ...base, description: "TRADING 212" }, ctx([rule({ pattern: "trading", categoryId: "cat:bills" })])).categoryId).toBe("cat:bills");
+    // Words that only look like a platform stay where they were.
+    expect(categorise({ ...base, description: "THE CHIP SHOP" }, ctx()).categoryId).toBe("cat:other");
+  });
+
   it("lets the kind decide for transfers, repayments, savings and income", () => {
     expect(categorise({ ...base, kind: "internal_transfer" }, ctx()).categoryId).toBe("cat:transfers");
     expect(categorise({ ...base, kind: "card_repayment" }, ctx()).categoryId).toBe("cat:debt-repayments");

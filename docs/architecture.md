@@ -256,6 +256,16 @@ Loans in the UK have their own category, Loans (not spending), with Money you le
 
 Migration 0008 adds its table. Reading the file: `src/domain/splitwise`; storage: `src/data/splitwise`.
 
+### Savings: what you keep each month
+
+**Built:** `/savings`. Logic: `src/domain/savings`, reading the same rows as the Overview (shared bills at your share).
+
+- **Kept** = income − spending − money sent home, each calendar month. Income and spending use the Overview's own rules (`isMoneyIn`, `spendOf`). Sent home is transfers abroad with their fees, leaving out ones filed as loans. Loans, moves between your own accounts and card repayments never count. **Rate** = kept ÷ income; none in a month without income.
+- **Invested:** money into investments less money taken back out, part of what you kept; the rest is "left in your accounts". A row counts when it is filed as Investing or Taken out of investments, or paid to or from a known platform and filed under Savings and investments.
+- **Investment platforms** (`INVESTMENT_PLATFORMS` in `src/domain/categorisation/built-in.ts`): Trading 212, Vanguard, Freetrade, Hargreaves Lansdown, AJ Bell, InvestEngine, Moneybox, Nutmeg, Chip, Plum and a few more, by name. The categoriser files money to one as Investing and from one as Taken out of investments, after your own rules and before the kind; neither is spending or income. Rows you filed yourself are never changed.
+- **Salary month:** off by default. "Month it's for" counts pay that arrives from the 25th in the next month.
+- The page shows the lead month (this one once pay is in, otherwise the last finished one), 12 months of kept split into invested and left, averages over the finished months and this year, best and worst month, and a table.
+
 ### Cards: what you owe and when it clears
 
 **Built:** `/cards`, for open credit cards and Flex accounts (`is_liability`, or type `credit_card`/`flex`). Balances stay off the Overview. Logic: `src/domain/cards`; storage: `src/data/cards`.

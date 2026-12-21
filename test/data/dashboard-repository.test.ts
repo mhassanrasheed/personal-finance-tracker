@@ -49,6 +49,7 @@ describe("DrizzleDashboardRepository (PGlite)", () => {
       ["2030-03-04", -900, "Groceries", true],
     ]);
     expect(rows.find((r) => r.amountMinor === -1200)!.categoryId).toBe(eatingOut!.id);
+    expect(rows.find((r) => r.amountMinor === -1200)).toMatchObject({ categorySlug: "eating-out", categoryLeafSlug: "eating-out.coffee" });
   });
 
   it("counts rows still to review", async () => {

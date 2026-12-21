@@ -21,6 +21,8 @@ export interface DashboardRow {
   categoryName: string | null;
   /** The top-level category's slug, e.g. "income" or "loans". */
   categorySlug: string | null;
+  /** The category's own slug, e.g. "international-transfers.loans". */
+  categoryLeafSlug?: string | null;
   /** false for transfers, savings, repayments...: never spending, whatever the kind. */
   categoryIsSpending: boolean | null;
   description: string;

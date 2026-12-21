@@ -19,6 +19,7 @@ export class DrizzleDashboardRepository implements DashboardRepository {
         categoryId: sql<string | null>`coalesce(${parent.id}, ${categories.id})`,
         categoryName: sql<string | null>`coalesce(${parent.name}, ${categories.name})`,
         categorySlug: sql<string | null>`coalesce(${parent.slug}, ${categories.slug})`,
+        categoryLeafSlug: categories.slug,
         categoryIsSpending: categories.isSpending,
         description: transactions.description,
         account: accounts.displayName,
