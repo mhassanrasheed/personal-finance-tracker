@@ -32,6 +32,15 @@
   --negative-soft: #fcedec;
   --warning: #8a4b08;
   --warning-soft: #fcf3e0;
+
+  /* Purposes of money sent home, in a fixed order (checked for colour-blind separation). */
+  --purpose-1: #257de0;
+  --purpose-2: #f47230;
+  --purpose-3: #00b894;
+  --purpose-4: #f2a600;
+  --purpose-5: #ee7fac;
+  --purpose-6: #008a17;
+  --purpose-7: #6a4ce2;
 }
 
 :root.dark {
@@ -58,6 +67,14 @@
   --negative-soft: #321c1d;
   --warning: #e3b565;
   --warning-soft: #2e2516;
+
+  --purpose-1: #338ced;
+  --purpose-2: #e76624;
+  --purpose-3: #00a888;
+  --purpose-4: #d28e05;
+  --purpose-5: #e24d8b;
+  --purpose-6: #0aac23;
+  --purpose-7: #9887ef;
 }
 
 @theme inline {

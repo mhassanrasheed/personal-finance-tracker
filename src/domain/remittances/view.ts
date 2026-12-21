@@ -8,6 +8,8 @@ export type TotalsBy = keyof typeof TOTALS_BY;
 export const RECENT_TRANSFERS = 12;
 
 export interface RemittanceView {
+  /** The Insights tab rather than the list of transfers. */
+  insights: boolean;
   by: TotalsBy;
   /** List every transfer, not just the latest ones. */
   all: boolean;
@@ -17,12 +19,14 @@ const first = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v
 
 export function parseRemittanceView(params: Record<string, string | string[] | undefined>): RemittanceView {
   const by = first(params.by);
-  return { by: by && Object.hasOwn(TOTALS_BY, by) ? (by as TotalsBy) : "purpose", all: first(params.history) === "all" };
+  return { insights: first(params.view) === "insights", by: by && Object.hasOwn(TOTALS_BY, by) ? (by as TotalsBy) : "purpose", all: first(params.history) === "all" };
 }
 
 /** The page's address for a view, leaving out what is the default. */
 export function remittanceHref(view: RemittanceView): string {
-  const q = new URLSearchParams({ ...(view.by !== "purpose" && { by: view.by }), ...(view.all && { history: "all" }) }).toString();
+  const q = new URLSearchParams(
+    view.insights ? { view: "insights" } : { ...(view.by !== "purpose" && { by: view.by }), ...(view.all && { history: "all" }) },
+  ).toString();
   return `/remittances${q ? `?${q}` : ""}`;
 }
 

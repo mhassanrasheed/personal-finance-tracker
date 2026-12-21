@@ -1,6 +1,7 @@
-import { EmptyState, Notice, PageHeader } from "@/components/ui";
-import { parseRemittanceView } from "@/domain/remittances";
-import { loadRemittances } from "../server/queries";
+import { EmptyState, Notice, PageHeader, SwitchLinks } from "@/components/ui";
+import { parseRemittanceView, remittanceHref } from "@/domain/remittances";
+import { loadInsights, loadRemittances } from "../server/queries";
+import { InsightsView } from "./insights/insights-view";
 import { AddTransfers } from "./add-transfers";
 import { TotalsTable } from "./totals-table";
 import { TransferHistory } from "./transfer-history";
@@ -11,11 +12,33 @@ type SearchParams = Promise<Record<string, string | string[] | undefined>>;
 /** Remittances: this year's total, totals split three ways, every transfer, then the ways to add more. */
 export async function RemittancesPage({ searchParams }: { searchParams: SearchParams }) {
   const view = parseRemittanceView(await searchParams);
+  const tabs = (
+    <div className="mb-4">
+      <SwitchLinks
+        label="Remittances view"
+        options={[
+          { href: remittanceHref({ ...view, insights: false }), label: "Transfers", current: !view.insights },
+          { href: remittanceHref({ ...view, insights: true }), label: "Insights", current: view.insights },
+        ]}
+      />
+    </div>
+  );
+  if (view.insights) {
+    const insights = await loadInsights();
+    return (
+      <>
+        <PageHeader title="Remittances" description="Trends in the money you send home: by purpose, by year, to whom and at what rate." />
+        {tabs}
+        <InsightsView s={insights} />
+      </>
+    );
+  }
   const { list, waiting, year, totals } = await loadRemittances();
 
   return (
     <>
       <PageHeader title="Remittances" description="Money you send home through LemFi. It never counts as spending." />
+      {tabs}
       {waiting.length > 0 && (
         <Notice tone="warning" className="mb-4">
           {waiting.length === 1 ? "1 LemFi payment isn't" : `${waiting.length} LemFi payments aren't`} in these figures yet.{" "}
