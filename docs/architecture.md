@@ -254,7 +254,16 @@ Loans in the UK have their own category, Loans (not spending), with Money you le
 
 **Counted once:** money that is both a payment (bank, or transfer home) and on Splitwise counts once when it is the same person, amount, direction and currency within 3 days. This covers settle-ups and expenses one of you owes in full, which is how a loan is written down there. A transfer home in pounds also matches rupees on Splitwise, within 1% of what they received, or at 250 to 500 rupees per pound when that isn't recorded; then the rupees count, so a rupee repayment settles it, and the entry shows the pounds sent. The payment stays, marked as matched, and takes Splitwise's word for whether it was lending or paying back. Matching runs after names are resolved, so it only works once a person's bank and Splitwise names are merged. Logic: `src/domain/loans/match-splitwise.ts`.
 
-Splitwise doesn't change spending or the Overview. Migration 0008 adds its table. Reading the file: `src/domain/splitwise`; storage: `src/data/splitwise`.
+Migration 0008 adds its table. Reading the file: `src/domain/splitwise`; storage: `src/data/splitwise`.
+
+### Shared bills: only your share is spending
+
+**Built:** `/shared-bills`. Each Splitwise expense you are part of also keeps what it cost, what you paid and your share (`splitwise_bills`, migration 0010; settle-ups are never bills). Re-import the export once after migrating to fill it in. The rule lives in `src/domain/shared-spending`; every spending total reads rows through it.
+
+- **You paid (case A):** a bill is paired with one payment out of your accounts (card, direct debit, standing order or bank transfer; not cash, transfers, repayments, loans or money sent abroad) of the same amount as you paid, in the bill's currency (a card payment abroad matches on what it was in the shop's currency), within 3 days. Closest dates pair first; each pairs once. Only your share of the payment counts: the payment times your share over what you paid, so a bill in rupees paid by card counts in the pounds it really cost. The rest is already in Loans as owed to you, so nothing is counted twice and the loans ledger doesn't change. A bill you paid with no payment found counts nothing until you link one.
+- **Someone else paid (case B):** your share counts as spending on the expense day, as a row from Splitwise (never a bank transaction), filed by Splitwise's category (`categoryForSplitwise`), or "Shared with friends". Shares in other currencies are listed apart as not in pound totals: there is no rate to convert them without guessing. Bills from before your first transaction are left out.
+- **By hand:** "Not this bill" counts a payment in full again; a bill without a payment can be linked to any payment within a week; links you make win over matching (`shared_bill_links`).
+- **Where it counts:** Overview (totals, trend, categories, biggest payments), budgets and trips use your share. The Transactions page shows the full payment with "Shared on Splitwise: your share £x of £y"; its day totals stay what left the account.
 
 Someone who paid back more than is recorded as lent counts as money you owe, with a notice that earlier lending may be missing. Migration 0007 adds the tables. Logic: `src/domain/loans`; storage: `src/data/loans`; pages: `src/features/loans`.
 

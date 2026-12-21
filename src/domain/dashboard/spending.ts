@@ -25,6 +25,8 @@ export interface DashboardRow {
   categoryIsSpending: boolean | null;
   description: string;
   account: string;
+  /** Set when only part of the payment was yours, e.g. a bill you paid for friends: what counts as your spending. */
+  shareMinor?: number;
 }
 
 /** Port: reads transactions for the dashboard. Implemented in src/data/dashboard. */
@@ -104,9 +106,10 @@ export function shiftPeriod(start: string, period: Period, n: number): string {
 
 export const periodEnd = (start: string, period: Period) => addDays(shiftPeriod(start, period, 1), -1);
 
-/** What a row adds to spending: purchases count, refunds take away; anything else is 0. */
-export function spendOf(r: Pick<DashboardRow, "kind" | "amountMinor" | "categoryIsSpending">): number {
+/** What a row adds to spending: purchases count (only your share of a shared bill), refunds take away; anything else is 0. */
+export function spendOf(r: Pick<DashboardRow, "kind" | "amountMinor" | "categoryIsSpending" | "shareMinor">): number {
   if (r.categoryIsSpending === false) return 0;
+  if (r.shareMinor !== undefined) return r.shareMinor;
   if (SPENDING_KINDS.has(r.kind) || SPENDING_OFFSET_KINDS.has(r.kind)) return -r.amountMinor;
   return 0;
 }

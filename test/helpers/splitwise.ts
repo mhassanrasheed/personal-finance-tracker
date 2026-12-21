@@ -25,9 +25,10 @@ export function splitwiseExpense(id: number, { cost = "10.0", owed = cost, to = 
     currency_code: "GBP",
     payment: false,
     repayments: [{ from, to, amount: owed }],
+    // The one owed paid it all; the other's share is what they owe.
     users: [
-      { user_id: to, user: user(to), net_balance: owed },
-      { user_id: from, user: user(from), net_balance: `-${owed}` },
+      { user_id: to, user: user(to), net_balance: owed, paid_share: cost, owed_share: (Number(cost) - Number(owed)).toFixed(2) },
+      { user_id: from, user: user(from), net_balance: `-${owed}`, paid_share: "0.0", owed_share: owed },
     ],
     ...fields,
   };

@@ -559,6 +559,40 @@ export const recurringChoices = pgTable("recurring_choices", {
   ...timestamps,
 });
 
+/** What each Splitwise expense cost and how much of it was yours. Settle-ups and expenses without you aren't kept. */
+export const splitwiseBills = pgTable(
+  "splitwise_bills",
+  {
+    expenseId: bigint("expense_id", { mode: "number" }).primaryKey(),
+    date: date("entry_date").notNull(),
+    costMinor: bigint("cost_minor", { mode: "number" }).notNull(),
+    currency: char("currency", { length: 3 }).notNull(),
+    paidMinor: bigint("paid_minor", { mode: "number" }).notNull(),
+    owedMinor: bigint("owed_minor", { mode: "number" }).notNull(),
+    category: text("category"),
+    description: text("description").notNull(),
+    splitwiseUpdatedAt: timestamp("splitwise_updated_at", { withTimezone: true }).notNull(),
+    ...timestamps,
+  },
+  (t) => [index("splitwise_bills_date_idx").on(t.date), check("splitwise_bills_amounts", sql`${t.paidMinor} >= 0 and ${t.owedMinor} >= 0`)],
+);
+
+/**
+ * Your word on whether a bank payment is a Splitwise bill: with an expense, it is that one; without, it is
+ * none, so the whole payment counts. Payments without a row here are matched automatically.
+ */
+export const sharedBillLinks = pgTable(
+  "shared_bill_links",
+  {
+    transactionId: uuid("transaction_id")
+      .primaryKey()
+      .references(() => transactions.id, { onDelete: "cascade" }),
+    expenseId: bigint("expense_id", { mode: "number" }),
+    ...timestamps,
+  },
+  (t) => [uniqueIndex("shared_bill_links_expense_uq").on(t.expenseId)],
+);
+
 /** Not used: recurring payments are worked out from transactions instead of stored. */
 export const recurringSeries = pgTable("recurring_series", {
   id: uuid("id").primaryKey().defaultRandom(),

@@ -40,6 +40,8 @@ export interface TransactionListItem {
   needsReview: boolean;
   /** For a transfer linked to its other side: that side's account. */
   linkedAccountName: string | null;
+  /** A bill split on Splitwise that this payment paid: only `shareMinor` of it is your spending. */
+  shared?: { shareMinor: number; billMinor: number; billCurrency: string };
 }
 
 /** All of a day's matching rows, including any on another page. */

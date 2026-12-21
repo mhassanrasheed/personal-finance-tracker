@@ -10,7 +10,7 @@ class MemorySplitwise implements SplitwiseRepository {
   stored = async () => [...this.rows.values()];
   async replace(expenses: SplitwiseExpense[]) {
     for (const e of expenses) {
-      if (e.shares.length) this.rows.set(e.id, e);
+      if (e.shares.length || e.bill) this.rows.set(e.id, e);
       else this.rows.delete(e.id);
     }
   }
@@ -56,6 +56,25 @@ describe("parseSplitwiseExport", () => {
     expect(out.unreadable).toBe(3);
   });
 
+  it("keeps what a bill cost and how much of it was yours, but not for settle-ups", () => {
+    const [mine, theirs, settle, gone] = parse(
+      expense(1, { cost: "30.0", owed: "20.0", category: { id: 12, name: "Groceries" } }),
+      expense(2, { cost: "30.0", owed: "10.0", to: 2, currency_code: "PKR" }),
+      expense(3, { payment: true }),
+      expense(4, { deleted_at: "2030-01-02T00:00:00Z" }),
+    ).expenses;
+    expect(mine!.bill).toEqual({ date: "2030-01-01", costMinor: 3000, currency: "GBP", paidMinor: 3000, owedMinor: 1000, category: "Groceries", description: "Example" });
+    expect(theirs!.bill).toMatchObject({ currency: "PKR", paidMinor: 0, owedMinor: 1000, category: null });
+    expect([settle!.bill, gone!.bill]).toEqual([null, null]);
+  });
+
+  it("keeps a bill you paid for others alone, with nothing owed between you and the friend you share it with", () => {
+    const e = expense(1, { cost: "30.0", owed: "30.0" });
+    const solo = { ...e, repayments: [], users: [{ ...e.users[0], net_balance: "0", owed_share: "30.0" }, { ...e.users[1], net_balance: "0", paid_share: "0", owed_share: "0" }] };
+    const [only] = parse(solo).expenses;
+    expect([only!.shares, only!.bill?.owedMinor]).toEqual([[], 3000]);
+  });
+
   it("refuses other files", () => {
     for (const content of ["", "Date,Amount", "[]", '{"expenses":[]}']) expect(() => parseSplitwiseExport(content)).toThrow(SplitwiseFileError);
   });
@@ -76,6 +95,14 @@ describe("importSplitwise", () => {
     await importSplitwise(repo, parse(expense(1, { cost: "20.0", updated_at: "2030-03-01T00:00:00Z" })));
     expect(await importSplitwise(repo, parse(expense(1)))).toMatchObject({ unchanged: 1, updated: 0 });
     expect(repo.rows.get(1)!.shares[0]!.amountMinor).toBe(2000);
+  });
+
+  it("fills in bills for expenses stored before bills were kept", async () => {
+    const repo = new MemorySplitwise();
+    const [e] = parse(expense(1, { owed: "5.0" })).expenses;
+    repo.rows.set(1, { ...e!, bill: null });
+    expect(await importSplitwise(repo, parse(expense(1, { owed: "5.0" })))).toMatchObject({ updated: 1 });
+    expect(repo.rows.get(1)!.bill).toMatchObject({ owedMinor: 500 });
   });
 
   it("refuses a file with nothing in it", async () => {

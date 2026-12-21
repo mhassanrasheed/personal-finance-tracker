@@ -19,9 +19,26 @@ export interface SplitwiseShare {
   wholeCost: boolean;
 }
 
+/** What an expense cost and how much of it was yours, for counting your share as spending. */
+export interface SplitwiseBill {
+  /** "YYYY-MM-DD" (UK day). */
+  date: string;
+  costMinor: number;
+  currency: string;
+  /** What you paid towards it. */
+  paidMinor: number;
+  /** Your share of it. */
+  owedMinor: number;
+  /** Splitwise's category, e.g. "Groceries". */
+  category: string | null;
+  description: string;
+}
+
 export interface SplitwiseExpense {
   id: number;
   updatedAt: Date;
+  /** Null for settle-ups, deleted expenses and ones you are not part of. */
+  bill: SplitwiseBill | null;
   /** Empty when the expense was deleted or leaves you and your friends as they were. */
   shares: SplitwiseShare[];
 }
@@ -47,7 +64,10 @@ const Expense = z.object({
   cost: z.string(),
   currency_code: z.string().regex(/^[A-Z]{3}$/),
   payment: z.boolean(),
-  users: z.array(z.object({ user_id: z.number().int(), net_balance: z.string(), user: Person })),
+  users: z.array(
+    z.object({ user_id: z.number().int(), net_balance: z.string(), paid_share: z.string().default("0"), owed_share: z.string().default("0"), user: Person }),
+  ),
+  category: z.object({ name: z.string() }).nullish(),
   repayments: z.array(z.object({ from: z.number().int(), to: z.number().int(), amount: z.string() })).default([]),
 });
 type Expense = z.infer<typeof Expense>;
@@ -83,9 +103,17 @@ function changes(e: Expense, me: number): Map<number, number> {
 }
 
 function toExpense(e: Expense, me: number, friends: Map<number, string>): SplitwiseExpense {
-  const expense = { id: e.id, updatedAt: new Date(e.updated_at) };
-  if (e.deleted_at) return { ...expense, shares: [] };
+  if (e.deleted_at) return { id: e.id, updatedAt: new Date(e.updated_at), bill: null, shares: [] };
   const cost = money(e.cost);
+  const date = ukDay.format(new Date(e.date));
+  const description = e.description.trim().slice(0, 200);
+  const mine = e.users.find((u) => u.user_id === me);
+  const [paidMinor, owedMinor] = mine ? [money(mine.paid_share), money(mine.owed_share)] : [0, 0];
+  const bill: SplitwiseBill | null =
+    e.payment || (paidMinor === 0 && owedMinor === 0)
+      ? null
+      : { date, costMinor: cost, currency: e.currency_code, paidMinor, owedMinor, category: e.category?.name.trim().slice(0, 80) || null, description };
+  const expense = { id: e.id, updatedAt: new Date(e.updated_at), bill };
   const names = new Map(e.users.map((u) => [u.user_id, fullName(u.user)]));
   const shares = [...changes(e, me)]
     .filter(([, amountMinor]) => amountMinor !== 0)
@@ -93,10 +121,10 @@ function toExpense(e: Expense, me: number, friends: Map<number, string>): Splitw
       expenseId: e.id,
       friendId,
       friendName: friends.get(friendId) || names.get(friendId) || "No name",
-      date: ukDay.format(new Date(e.date)),
+      date,
       amountMinor,
       currency: e.currency_code,
-      description: e.description.trim().slice(0, 200),
+      description,
       isPayment: e.payment,
       wholeCost: Math.abs(amountMinor) === cost,
     }));

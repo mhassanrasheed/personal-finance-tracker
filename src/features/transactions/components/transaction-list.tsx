@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { cardClass, formatMoney, LedgerRow, LedgerSection, Money } from "@/components/ui";
 import { type CategoryFilterOption, type DayTotal, groupByDay, KIND_LABELS, type TransactionListItem } from "@/domain/transactions";
 import { ChangeCategory } from "@/features/review";
@@ -19,6 +20,13 @@ function TransactionRow({ t, categories, showDate }: { t: TransactionListItem; c
       detail={[date, `${KIND_LABELS[t.kind]} ${otherSide}`.trim(), t.counterparty !== t.description && t.counterparty].filter(Boolean).join(" · ")}
       amount={<Money minor={t.amountMinor} currency={t.currency} />}
       amountNote={abroad}
+      shared={
+        t.shared && (
+          <Link href="/shared-bills" className="hover:underline">
+            Shared on Splitwise: your share {formatMoney(t.shared.shareMinor, t.currency)} of {formatMoney(t.shared.billMinor, t.shared.billCurrency)}
+          </Link>
+        )
+      }
       category={
         <ChangeCategory
           transactionId={t.id}

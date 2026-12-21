@@ -115,6 +115,13 @@ export async function LoansPage() {
             what you deleted. Money that is also in your bank payments is counted once.
           </p>
           <SplitwiseForm />
+          <p className="mt-3 text-sm text-muted">
+            Bills split there count as spending only up to your share. See which payments paid them in{" "}
+            <Link href="/shared-bills" className="text-accent hover:underline">
+              Shared bills
+            </Link>
+            .
+          </p>
         </details>
       </div>
     </>

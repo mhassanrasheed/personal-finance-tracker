@@ -30,6 +30,8 @@ export interface TripRow {
   categoryId?: string | null;
   /** e.g. "subscriptions" or "bills.phone-internet". */
   categorySlug?: string | null;
+  /** Set when only part of the payment was yours (a bill you paid for friends): what counts. */
+  shareMinor?: number;
 }
 
 export interface Breakdown {
@@ -116,7 +118,7 @@ export function summariseTrip(trip: Trip, rows: readonly TripRow[], home = HOME_
   for (const r of rows) {
     if (r.localDate < trip.startDate || r.localDate > trip.endDate) continue;
     if (!isTripSpend(r)) continue;
-    const spent = -r.amountMinor;
+    const spent = r.shareMinor ?? -r.amountMinor;
     if (isLeftOutOfTrips(r)) {
       subscriptions.count += 1;
       subscriptions.spentMinor += spent;
@@ -132,7 +134,8 @@ export function summariseTrip(trip: Trip, rows: readonly TripRow[], home = HOME_
     spentMinor += spent;
     const c = add(countries, country, () => ({ key: country, label: countryName(country), spentMinor: 0, count: 0, localMinor: {} as Record<string, number> }), spent);
     if (r.originalCurrency && r.originalAmountMinor !== null) {
-      c.localMinor[r.originalCurrency] = (c.localMinor[r.originalCurrency] ?? 0) - r.originalAmountMinor;
+      const part = r.shareMinor === undefined || r.amountMinor === 0 ? 1 : spent / -r.amountMinor;
+      c.localMinor[r.originalCurrency] = (c.localMinor[r.originalCurrency] ?? 0) - Math.round(r.originalAmountMinor * part);
     }
     const cat = r.category ?? UNCATEGORISED;
     add(categories, cat, () => ({ key: cat, label: cat, spentMinor: 0, count: 0 }), spent);

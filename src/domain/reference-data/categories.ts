@@ -52,6 +52,7 @@ export const DEFAULT_CATEGORIES: readonly CategoryNode[] = [
   { slug: "charity", name: "Charity and donations", isSpending: true },
   { slug: "fees-interest", name: "Fees and interest", isSpending: true },
   { slug: "cash", name: "Cash", isSpending: true },
+  { slug: "shared", name: "Shared with friends", isSpending: true },
   { slug: "other", name: "Other", isSpending: true },
   // Not spending: excluded from expenditure totals.
   {

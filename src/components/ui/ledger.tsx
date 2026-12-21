@@ -45,6 +45,7 @@ export function LedgerRow({
   category,
   side,
   phoneSide = side,
+  shared,
 }: {
   title: string;
   /** Under the title, on wide screens only. */
@@ -56,6 +57,8 @@ export function LedgerRow({
   side: string;
   /** What `side` says on a phone, where `detail` and `amountNote` are hidden. */
   phoneSide?: string;
+  /** A note under the whole row, on every screen. */
+  shared?: React.ReactNode;
 }) {
   return (
     <li className="grid grid-cols-[minmax(0,1fr)_auto] items-baseline gap-x-4 gap-y-1 px-4 py-3 text-sm sm:px-5 md:grid-cols-[minmax(0,1fr)_13rem_8rem_7rem]">
@@ -73,6 +76,7 @@ export function LedgerRow({
         <span className="md:hidden">{phoneSide}</span>
         <span className="hidden md:inline">{side}</span>
       </p>
+      {shared && <p className="col-span-full text-xs text-secondary md:order-last">{shared}</p>}
     </li>
   );
 }
