@@ -8,7 +8,10 @@ import {
   type MerchantStats,
   PURPOSE_CATEGORY,
 } from "@/domain/remittances";
+import type { RemittancePurpose } from "@/domain/model/values";
 import type { Database } from "../db/client";
+
+type Tx = Parameters<Parameters<Database["transaction"]>[0]>[0];
 import { accounts, categories, categoryRules, remittances, transactions } from "../db/schema";
 
 const REMITTANCE_CATEGORY = "international-transfers";
@@ -56,11 +59,6 @@ export class DrizzleLemfiImportRepository implements LemfiImportRepository {
   }
 
   async save(rows: readonly ImportedRemittance[]): Promise<number> {
-    const slugs = await this.db
-      .select({ id: categories.id, slug: categories.slug })
-      .from(categories)
-      .where(inArray(categories.slug, Object.values(PURPOSE_CATEGORY)));
-    const categoryIdOf = new Map(slugs.map((c) => [c.slug, c.id]));
     return this.db.transaction(async (tx) => {
       const inserted = await tx
         .insert(remittances)
@@ -85,8 +83,43 @@ export class DrizzleLemfiImportRepository implements LemfiImportRepository {
         .onConflictDoNothing()
         .returning({ fundingTransactionId: remittances.fundingTransactionId, purpose: remittances.purpose });
 
+      await this.markFunding(tx, inserted);
+      return inserted.length;
+    });
+  }
+
+  async linkFunding(links: readonly { reference: string; fundingTransactionId: string }[]): Promise<number> {
+    return this.db.transaction(async (tx) => {
+      const linked: { fundingTransactionId: string | null; purpose: RemittancePurpose }[] = [];
+      for (const l of links) {
+        // Only a transfer still without a bank payment, and only a payment no other transfer has.
+        const rows = await tx
+          .update(remittances)
+          .set({ fundingTransactionId: l.fundingTransactionId, updatedAt: new Date() })
+          .where(
+            and(
+              eq(remittances.providerReference, l.reference),
+              isNull(remittances.fundingTransactionId),
+              notExists(tx.select({ one: sql`1` }).from(remittances).where(eq(remittances.fundingTransactionId, l.fundingTransactionId))),
+            ),
+          )
+          .returning({ fundingTransactionId: remittances.fundingTransactionId, purpose: remittances.purpose });
+        linked.push(...rows);
+      }
+      await this.markFunding(tx, linked);
+      return linked.length;
+    });
+  }
+
+  /** Marks each funding payment as a remittance filed under its purpose, never over a choice you made. */
+  private async markFunding(tx: Tx, rows: readonly { fundingTransactionId: string | null; purpose: RemittancePurpose }[]) {
+    const slugs = await tx
+      .select({ id: categories.id, slug: categories.slug })
+      .from(categories)
+      .where(inArray(categories.slug, Object.values(PURPOSE_CATEGORY)));
+    const categoryIdOf = new Map(slugs.map((c) => [c.slug, c.id]));
       const now = new Date();
-      for (const r of inserted) {
+      for (const r of rows) {
         if (!r.fundingTransactionId) continue;
         // The statement is LemFi's own record, so it decides the kind; a kind you set by hand stays.
         await tx
@@ -101,8 +134,6 @@ export class DrizzleLemfiImportRepository implements LemfiImportRepository {
           .set({ categoryId, categorySource: r.purpose === "other" ? "provider" : "user", categoryRuleId: null, needsReview: false, updatedAt: now })
           .where(and(eq(transactions.id, r.fundingTransactionId), notInArray(transactions.categorySource, ["user", "ai_review", "ai_api"])));
       }
-      return inserted.length;
-    });
   }
 
   async merchantStats(): Promise<MerchantStats[]> {

@@ -67,10 +67,12 @@ export async function importLemfi(_prev: LemfiImportState, form: FormData): Prom
     if (report.payeesLearned > 0) await categoriseTransactions(new DrizzleCategorisationRepository(db), { redo: true });
     revalidatePath("/", "layout");
     if (report.transfers === 0) return { ok: true, message: "No transfers in this statement." };
-    if (report.added === 0) return { ok: true, message: `Nothing new: all ${plural(report.transfers, "transfer")} in this statement were already recorded.` };
+    const later = report.linkedLater ? `${report.linkedLater} recorded before ${report.linkedLater === 1 ? "is" : "are"} now matched to a bank payment.` : "";
+    if (report.added === 0) return { ok: true, message: [`Nothing new: all ${plural(report.transfers, "transfer")} in this statement were already recorded.`, later].filter(Boolean).join(" ") };
     const parts = [
       `Added ${plural(report.added, "transfer")}, ${report.matched} matched to a bank payment.`,
       report.alreadyRecorded ? `${report.alreadyRecorded} were already recorded.` : "",
+      later,
       report.payeesLearned ? "Future LemFi payments from your bank will be picked up automatically." : "",
     ];
     return { ok: true, message: parts.filter(Boolean).join(" ") };

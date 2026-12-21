@@ -50,6 +50,8 @@ export interface LemfiImportRepository {
   fundingCandidates(paidMinor: number, fromDay: string, toDay: string): Promise<FundingCandidate[]>;
   /** Saves the transfers and marks each funding payment as a remittance. Returns how many were new. */
   save(rows: readonly ImportedRemittance[]): Promise<number>;
+  /** Ties transfers recorded earlier without a bank payment to the one found now, and marks it as a remittance. */
+  linkFunding(links: readonly { reference: string; fundingTransactionId: string }[]): Promise<number>;
   merchantStats(): Promise<MerchantStats[]>;
   /** A rule so future payments to this payee are filed as LemFi transfers before any statement arrives. */
   saveLemfiPayeeRule(merchantId: string): Promise<boolean>;
@@ -60,6 +62,8 @@ export interface LemfiImportReport {
   added: number;
   alreadyRecorded: number;
   matched: number;
+  /** Transfers recorded on an earlier import whose bank payment was only found now. */
+  linkedLater: number;
   /** Payees learned as LemFi, so later payments are picked up straight from the bank. */
   payeesLearned: number;
 }
@@ -68,7 +72,8 @@ export interface LemfiImportReport {
 const TOP_UP_PAIR_MS = 24 * 3_600_000;
 /** A bank payment can show up to 3 days before the top-up (pending dates) or a day after. */
 const BANK_DAYS_BEFORE = 3;
-const BANK_DAYS_AFTER = 1;
+/** Banks can date the payment a few days after LemFi sends (a weekend, or a payment that posts late). */
+const BANK_DAYS_AFTER = 3;
 /** Learn a payee as LemFi after this many matches, when most of its payments matched. */
 const LEARN_MIN_LINKED = 3;
 const LEARN_MIN_SHARE = 0.6;
@@ -150,8 +155,21 @@ export async function importLemfiStatement(repo: LemfiImportRepository, rows: re
   }
   const purposeFor = (name: string | null) => purposeByRecipient.get(nameKey(name) ?? "") ?? "other";
 
+  const unlinked = new Set(existing.filter((e) => e.reference?.startsWith(REF_PREFIX) && !e.fundingTransactionId).map((e) => e.reference!));
+  const findFunding = async (s: Sent) => {
+    const topUp = pairs.get(s);
+    const fundDay = topUp ? dayOf(topUp.at) : dayOf(s.at);
+    const candidates = (await repo.fundingCandidates(s.amountMinor, shift(fundDay, -BANK_DAYS_BEFORE), shift(fundDay, BANK_DAYS_AFTER))).filter(
+      (c) => !usedFunding.has(c.transactionId),
+    );
+    const id = chooseFunding(fundDay, topUp, candidates);
+    if (id) usedFunding.add(id);
+    return id;
+  };
+
   const seen = new Map<string, number>();
   const toSave: ImportedRemittance[] = [];
+  const links: { reference: string; fundingTransactionId: string }[] = [];
   let alreadyRecorded = 0;
   for (const s of sent) {
     const base = `${REF_PREFIX}${s.at}:${s.amountMinor}`;
@@ -161,6 +179,11 @@ export async function importLemfiStatement(repo: LemfiImportRepository, rows: re
     const day = dayOf(s.at);
     if (knownRefs.has(reference)) {
       alreadyRecorded += 1;
+      // Recorded before without its bank payment (not imported yet, or dated outside the window then): look again.
+      if (unlinked.has(reference)) {
+        const fundingTransactionId = await findFunding(s);
+        if (fundingTransactionId) links.push({ reference, fundingTransactionId });
+      }
       continue;
     }
     const hand = handEntered.find(
@@ -171,17 +194,12 @@ export async function importLemfiStatement(repo: LemfiImportRepository, rows: re
       alreadyRecorded += 1;
       continue;
     }
-    const topUp = pairs.get(s);
-    const fundDay = topUp ? dayOf(topUp.at) : day;
-    const candidates = (await repo.fundingCandidates(s.amountMinor, shift(fundDay, -BANK_DAYS_BEFORE), shift(fundDay, BANK_DAYS_AFTER))).filter(
-      (c) => !usedFunding.has(c.transactionId),
-    );
-    const fundingTransactionId = chooseFunding(fundDay, topUp, candidates);
-    if (fundingTransactionId) usedFunding.add(fundingTransactionId);
+    const fundingTransactionId = await findFunding(s);
     toSave.push({ reference, sentOn: day, sendAmountMinor: s.amountMinor, recipientName: s.recipient, purpose: purposeFor(s.recipient), fundingTransactionId });
   }
 
   const added = toSave.length ? await repo.save(toSave) : 0;
+  const linkedLater = links.length ? await repo.linkFunding(links) : 0;
   let payeesLearned = 0;
   for (const m of await repo.merchantStats()) {
     if (m.linked >= LEARN_MIN_LINKED && m.linked / Math.max(m.outgoing, 1) >= LEARN_MIN_SHARE && (await repo.saveLemfiPayeeRule(m.merchantId))) payeesLearned += 1;
@@ -191,6 +209,7 @@ export async function importLemfiStatement(repo: LemfiImportRepository, rows: re
     added,
     alreadyRecorded,
     matched: toSave.filter((r) => r.fundingTransactionId).length,
+    linkedLater,
     payeesLearned,
   };
 }

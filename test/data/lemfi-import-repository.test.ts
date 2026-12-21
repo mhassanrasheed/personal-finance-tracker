@@ -62,7 +62,7 @@ describe("DrizzleLemfiImportRepository (PGlite)", () => {
     await payment(starling, "2030-03-10", -30000, "internal_transfer");
     const rows = [...month(1), ...month(2), ...month(3), { type: "sent", at: "2030-04-01T08:00", amountMinor: 999, recipient: null } as const];
 
-    expect(await importLemfiStatement(repo, rows)).toEqual({ transfers: 4, added: 4, alreadyRecorded: 0, matched: 3, payeesLearned: 1 });
+    expect(await importLemfiStatement(repo, rows)).toEqual({ transfers: 4, added: 4, alreadyRecorded: 0, matched: 3, linkedLater: 0, payeesLearned: 1 });
     const saved = await db.select().from(remittances);
     expect(saved.map((r) => r.fundingTransactionId).filter(Boolean).sort()).toEqual([...pays].sort());
     expect(saved.every((r) => r.source === "lemfi_statement" && r.receiveAmountMinor === null)).toBe(true);
@@ -77,6 +77,20 @@ describe("DrizzleLemfiImportRepository (PGlite)", () => {
     expect(rules[0]).toMatchObject({ setKind: "remittance", categoryId: cat!.id, priority: 40, direction: "out" });
 
     expect(await importLemfiStatement(repo, rows)).toMatchObject({ added: 0, alreadyRecorded: 4, payeesLearned: 0 });
+  });
+
+  it("ties a transfer recorded earlier to a bank payment found later, filed under its purpose", async () => {
+    await importLemfiStatement(repo, month(1));
+    await db.update(remittances).set({ purpose: "home" });
+    const pay = await payment(barclays, "2030-01-12", -10000);
+    const taken = await payment(barclays, "2030-01-12", -20000);
+    expect(await importLemfiStatement(repo, month(1))).toMatchObject({ added: 0, linkedLater: 1 });
+    const [home] = await db.select().from(categories).where(eq(categories.slug, "international-transfers.home"));
+    expect((await db.select().from(remittances))[0]!.fundingTransactionId).toBe(pay);
+    expect((await db.select().from(transactions).where(eq(transactions.id, pay)))[0]).toMatchObject({ kind: "remittance", categoryId: home!.id });
+    // A payment another transfer already has is never taken twice.
+    expect(await repo.linkFunding([{ reference: "statement:none", fundingTransactionId: taken }])).toBe(0);
+    expect(await importLemfiStatement(repo, month(1))).toMatchObject({ linkedLater: 0 });
   });
 
   it("leaves a kind you set by hand alone", async () => {

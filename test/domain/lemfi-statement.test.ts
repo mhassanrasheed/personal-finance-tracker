@@ -76,6 +76,12 @@ class FakeRepo implements LemfiImportRepository {
     this.saved.push(...rows);
     return rows.length;
   }
+  links: { reference: string; fundingTransactionId: string }[] = [];
+  async linkFunding(links: readonly { reference: string; fundingTransactionId: string }[]) {
+    this.links.push(...links);
+    for (const l of links) this.saved.find((s) => s.reference === l.reference)!.fundingTransactionId = l.fundingTransactionId;
+    return links.length;
+  }
   async merchantStats() {
     return this.stats;
   }
@@ -91,12 +97,26 @@ describe("importLemfiStatement", () => {
   it("records every transfer, matches bank payments, and adds nothing on a second import", async () => {
     const repo = new FakeRepo();
     repo.bank = [cand("pay1", "2030-02-27"), cand("pay2", "2030-04-01", { paidMinor: 30000 })];
-    expect(await importLemfiStatement(repo, rows)).toEqual({ transfers: 2, added: 2, alreadyRecorded: 0, matched: 2, payeesLearned: 0 });
+    expect(await importLemfiStatement(repo, rows)).toEqual({ transfers: 2, added: 2, alreadyRecorded: 0, matched: 2, linkedLater: 0, payeesLearned: 0 });
     expect(repo.saved).toEqual([
       { reference: "statement:2030-03-01T10:02:50000", sentOn: "2030-03-01", sendAmountMinor: 50000, recipientName: "Example Person", purpose: "other", fundingTransactionId: "pay1" },
       { reference: "statement:2030-04-01T09:00:30000", sentOn: "2030-04-01", sendAmountMinor: 30000, recipientName: null, purpose: "other", fundingTransactionId: "pay2" },
     ]);
     expect(await importLemfiStatement(repo, rows)).toMatchObject({ added: 0, alreadyRecorded: 2 });
+  });
+
+  it("finds a bank payment dated up to three days after the transfer, and links it on a later import", async () => {
+    const late = [sent("2030-05-10T09:00", 40000), sent("2030-06-10T09:00", 60000)];
+    const repo = new FakeRepo();
+    repo.bank = [cand("three-after", "2030-05-13", { paidMinor: 40000 }), cand("four-after", "2030-06-14", { paidMinor: 60000 })];
+    expect(await importLemfiStatement(repo, late)).toMatchObject({ added: 2, matched: 1, linkedLater: 0 });
+    expect(repo.saved.map((s) => s.fundingTransactionId)).toEqual(["three-after", null]);
+
+    // The bank payment turns up later (a newer bank import): the next statement import ties it up.
+    repo.bank.push(cand("arrived", "2030-06-12", { paidMinor: 60000 }));
+    expect(await importLemfiStatement(repo, late)).toMatchObject({ added: 0, alreadyRecorded: 2, linkedLater: 1 });
+    expect(repo.links).toEqual([{ reference: "statement:2030-06-10T09:00:60000", fundingTransactionId: "arrived" }]);
+    expect(await importLemfiStatement(repo, late)).toMatchObject({ linkedLater: 0 });
   });
 
   it("skips transfers you already entered by hand", async () => {
