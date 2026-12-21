@@ -1,4 +1,4 @@
-import { ArrowLeftRight, CreditCard, Gauge, PiggyBank, HandCoins, Split, Landmark, LayoutDashboard, ListChecks, Plane, Repeat, Send, Upload, type LucideIcon } from "lucide-react";
+import { ArrowLeftRight, CalendarRange, CreditCard, Gauge, PiggyBank, HandCoins, Split, Landmark, LayoutDashboard, ListChecks, Plane, Repeat, Send, Upload, type LucideIcon } from "lucide-react";
 
 export type NavItem = { href: string; label: string; icon: LucideIcon };
 
@@ -10,6 +10,7 @@ export const NAV_ITEMS: NavItem[] = [
   { href: "/budgets", label: "Budgets", icon: Gauge },
   { href: "/subscriptions", label: "Subscriptions", icon: Repeat },
   { href: "/savings", label: "Savings", icon: PiggyBank },
+  { href: "/tax-year", label: "Tax year", icon: CalendarRange },
   { href: "/trips", label: "Trips", icon: Plane },
   { href: "/remittances", label: "Remittances", icon: Send },
   { href: "/cards", label: "Cards", icon: CreditCard },

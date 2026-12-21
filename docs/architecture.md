@@ -318,6 +318,10 @@ Your decisions (kind, name) are in `recurring_choices` (migration 0009). Each ha
 
 Each trip leads with its total and shows it by category, country (with what you paid in local money) and account, then its transactions by day. Subscriptions are listed apart and never counted. The trips list compares years: a trip counts in the year it started, and trips whose dates overlap are each counted in full. Logic: `src/domain/trips`; storage: `src/data/trips`; pages: `src/features/trips`.
 
+### Tax year
+
+`/tax-year` sums each UK tax year (6 April to 5 April, named "2025/26") from your records, by the same rules as the rest of the app: income and spending as on the Overview (shared bills at your share), money sent home and invested as on Savings (loans abroad shown apart), recorded transfers as on Remittances and loans in pounds as on the Loans page. The current year is counted up to today and compared with last tax year up to the same day; earlier years are compared in full, side by side. Each year says how many of its days your bank history covers, and years it only partly covers are marked partial. Months run from the 6th to the 5th. "Export CSV" (`/api/tax-year/export?year=2025`) downloads the year's totals, never transactions. It is a summary of your records, not tax advice: nothing is worked out the way HMRC would. Logic: `src/domain/tax-year`; page: `src/features/tax-year`.
+
 ## 7. Sync and background jobs
 
 **Background sync (built).** There is no separate worker process yet: the app server starts a timer when it boots (`src/instrumentation.ts` → `src/features/background-sync`). Every 15 minutes it asks the domain which connections are due (`src/domain/scheduling`) and syncs them one at a time with the trigger `schedule`.
