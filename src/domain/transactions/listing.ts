@@ -1,3 +1,4 @@
+import { isFigure } from "../figures/figures";
 import type { TxKind } from "../model/values";
 import { isKindGroup, type KindGroup } from "./kinds";
 
@@ -9,6 +10,13 @@ export interface TransactionFilter {
   accountId?: string;
   /** "YYYY-MM" */
   month?: string;
+  /** "YYYY-MM-DD", inclusive: a range of days, such as a tax year. */
+  from?: string;
+  to?: string;
+  /** Only the rows behind a figure on another page, e.g. "income.other" (see domain/figures). */
+  figure?: string;
+  /** Set by the server from `figure`, never from the URL: the ids of those rows. */
+  ids?: readonly string[];
   direction?: "in" | "out";
   /** A group of kinds, e.g. "spending" or "moving" (transfers and repayments). */
   type?: KindGroup;
@@ -93,7 +101,7 @@ export function groupByDay<T extends { localDate: string }>(items: readonly T[],
 
 /** Whether anything narrows the list down (sorting doesn't). */
 export const isFiltered = (f: TransactionFilter): boolean =>
-  Boolean(f.search || f.accountId || f.month || f.direction || f.type || f.categoryId);
+  Boolean(f.search || f.accountId || f.month || f.from || f.to || f.figure || f.direction || f.type || f.categoryId);
 
 /** Port: read model for the transaction list. Implemented in src/data/repositories. */
 export interface TransactionQueryRepository {
@@ -104,6 +112,7 @@ export interface TransactionQueryRepository {
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const MONTH = /^\d{4}-(0[1-9]|1[0-2])$/;
+const DAY = /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/;
 
 type Params = Record<string, string | string[] | undefined>;
 const first = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v);
@@ -116,6 +125,9 @@ export function parseTransactionFilter(params: Params): TransactionFilter {
   const search = first(params.q)?.trim().slice(0, 100);
   const accountId = first(params.account);
   const month = first(params.month);
+  const from = first(params.from);
+  const to = first(params.to);
+  const figure = first(params.figure);
   const direction = first(params.direction);
   const type = first(params.type);
   const categoryId = first(params.category);
@@ -125,6 +137,9 @@ export function parseTransactionFilter(params: Params): TransactionFilter {
     ...(search && { search }),
     ...(accountId && UUID.test(accountId) && { accountId }),
     ...(month && MONTH.test(month) && { month }),
+    ...(from && DAY.test(from) && { from }),
+    ...(to && DAY.test(to) && { to }),
+    ...(isFigure(figure) && { figure }),
     ...((direction === "in" || direction === "out") && { direction }),
     ...(isKindGroup(type) && { type }),
     ...(categoryId && UUID.test(categoryId) && { categoryId }),
@@ -140,6 +155,9 @@ export function filterToQuery(filter: TransactionFilter, overrides: Partial<Tran
   if (f.search) p.set("q", f.search);
   if (f.accountId) p.set("account", f.accountId);
   if (f.month) p.set("month", f.month);
+  if (f.from) p.set("from", f.from);
+  if (f.to) p.set("to", f.to);
+  if (f.figure) p.set("figure", f.figure);
   if (f.direction) p.set("direction", f.direction);
   if (f.type) p.set("type", f.type);
   if (f.categoryId) p.set("category", f.categoryId);

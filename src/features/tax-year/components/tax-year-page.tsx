@@ -1,4 +1,5 @@
 import { Download } from "lucide-react";
+import Link from "next/link";
 import { buttonClass, Card, formatMoney, LeadFigure, Notice, PageHeader, SideFigure, SideFigures, SwitchLinks } from "@/components/ui";
 import type { Line, TaxYearSummary } from "@/domain/tax-year";
 import { KeptChart } from "@/features/savings";
@@ -8,6 +9,19 @@ const dayFormat = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "lon
 const day = (d: string) => dayFormat.format(new Date(`${d}T00:00:00Z`));
 const pct = (x: number | null) => (x === null ? "–" : `${Math.round(x * 100)}%`);
 const th = "pb-2 pl-3 text-right font-medium";
+const linkClass = "underline decoration-line-strong underline-offset-4 transition-colors hover:text-accent hover:decoration-current";
+
+/** The Transactions page listing the rows behind one of the year's figures, which add up to it. */
+const transactionsFor = (s: TaxYearSummary, figure: string) => `/transactions?from=${s.year.from}&to=${s.through}&figure=${figure}`;
+
+/** A figure that opens the transactions behind it. */
+function FigureLink({ s, figure, children, className = "" }: { s: TaxYearSummary; figure: string; children: React.ReactNode; className?: string }) {
+  return (
+    <Link href={transactionsFor(s, figure)} className={`${linkClass} ${className}`}>
+      {children}
+    </Link>
+  );
+}
 const td = "py-2 pl-3 text-right tabular-nums";
 
 function change(now: number, before: number | undefined) {
@@ -18,11 +32,28 @@ function change(now: number, before: number | undefined) {
 }
 
 /** Lines with a small bar each, scaled to the largest line. */
-function Breakdown({ title, lines, total, totalLabel = "Total", children }: { title: string; lines: Line[]; total: number; totalLabel?: string; children?: React.ReactNode }) {
+function Breakdown({
+  s,
+  figure,
+  title,
+  lines,
+  total,
+  totalLabel = "Total",
+  children,
+}: {
+  s: TaxYearSummary;
+  figure: string;
+  title: string;
+  lines: Line[];
+  total: number;
+  totalLabel?: string;
+  children?: React.ReactNode;
+}) {
   const most = Math.max(1, ...lines.map((l) => Math.abs(l.minor)));
   return (
     <Card className="sm:p-6">
-      <h2 className="mb-4 text-sm font-medium">{title}</h2>
+      <h2 className="mb-1 text-sm font-medium">{title}</h2>
+      <p className="mb-4 text-xs text-muted">Select a line to see its transactions</p>
       {lines.length === 0 ? (
         <p className="text-sm text-muted">Nothing recorded.</p>
       ) : (
@@ -31,7 +62,9 @@ function Breakdown({ title, lines, total, totalLabel = "Total", children }: { ti
             {lines.map((l) => (
               <tr key={l.key} className="border-t border-line first:border-t-0">
                 <th scope="row" className="py-2 pr-3 text-left font-normal">
-                  {l.label}
+                  <FigureLink s={s} figure={l.figure}>
+                    {l.label}
+                  </FigureLink>
                   <span className="mt-1 block h-1 rounded-full bg-raised" aria-hidden>
                     <span className="block h-1 rounded-full bg-accent" style={{ width: `${(Math.abs(l.minor) / most) * 100}%` }} />
                   </span>
@@ -42,7 +75,9 @@ function Breakdown({ title, lines, total, totalLabel = "Total", children }: { ti
             ))}
             <tr className="border-t border-line-strong">
               <th scope="row" className="py-2 text-left font-medium">
-                {totalLabel}
+                <FigureLink s={s} figure={figure}>
+                  {totalLabel}
+                </FigureLink>
               </th>
               <td className={`${td} font-medium`}>{formatMoney(total)}</td>
               <td />
@@ -55,13 +90,13 @@ function Breakdown({ title, lines, total, totalLabel = "Total", children }: { ti
   );
 }
 
-const ROWS: { label: string; value: (s: TaxYearSummary) => string }[] = [
-  { label: "Income", value: (s) => formatMoney(s.income.totalMinor) },
-  { label: "Spending", value: (s) => formatMoney(s.spending.totalMinor) },
-  { label: "Sent home", value: (s) => formatMoney(s.sentHome.totalMinor) },
+const ROWS: { label: string; value: (s: TaxYearSummary) => string; figure?: string }[] = [
+  { label: "Income", value: (s) => formatMoney(s.income.totalMinor), figure: "income" },
+  { label: "Spending", value: (s) => formatMoney(s.spending.totalMinor), figure: "spending" },
+  { label: "Sent home", value: (s) => formatMoney(s.sentHome.totalMinor), figure: "sent-home" },
   { label: "Kept", value: (s) => formatMoney(s.keptMinor) },
   { label: "Savings rate", value: (s) => pct(s.rate) },
-  { label: "Invested", value: (s) => formatMoney(s.investedMinor) },
+  { label: "Invested", value: (s) => formatMoney(s.investedMinor), figure: "invested" },
   { label: "Transfers home recorded", value: (s) => formatMoney(s.recordedTransfersMinor) },
   { label: "Bank history", value: (s) => `${pct(s.coverage.share)} of days` },
 ];
@@ -121,23 +156,43 @@ export async function TaxYearPage({ params }: { params: Record<string, string | 
               <dl className="mt-4 grid grid-cols-3 gap-x-6 gap-y-3 text-sm">
                 <div>
                   <dt className="text-muted">In</dt>
-                  <dd className="tabular-nums">{formatMoney(s.income.totalMinor)}</dd>
+                  <dd className="tabular-nums">
+                    <FigureLink s={s} figure="income">
+                      {formatMoney(s.income.totalMinor)}
+                    </FigureLink>
+                  </dd>
                 </div>
                 <div>
                   <dt className="text-muted">Spent</dt>
-                  <dd className="tabular-nums">{formatMoney(s.spending.totalMinor)}</dd>
+                  <dd className="tabular-nums">
+                    <FigureLink s={s} figure="spending">
+                      {formatMoney(s.spending.totalMinor)}
+                    </FigureLink>
+                  </dd>
                 </div>
                 <div>
                   <dt className="text-muted">Sent home</dt>
-                  <dd className="tabular-nums">{formatMoney(s.sentHome.totalMinor)}</dd>
+                  <dd className="tabular-nums">
+                    <FigureLink s={s} figure="sent-home">
+                      {formatMoney(s.sentHome.totalMinor)}
+                    </FigureLink>
+                  </dd>
                 </div>
                 <div>
                   <dt className="text-muted">Invested</dt>
-                  <dd className="tabular-nums">{formatMoney(s.investedMinor)}</dd>
+                  <dd className="tabular-nums">
+                    <FigureLink s={s} figure="invested">
+                      {formatMoney(s.investedMinor)}
+                    </FigureLink>
+                  </dd>
                 </div>
                 <div className="col-span-2">
                   <dt className="text-muted">Interest received</dt>
-                  <dd className="tabular-nums">{formatMoney(s.interestMinor)}</dd>
+                  <dd className="tabular-nums">
+                    <FigureLink s={s} figure="income.interest">
+                      {formatMoney(s.interestMinor)}
+                    </FigureLink>
+                  </dd>
                 </div>
               </dl>
             </LeadFigure>
@@ -164,17 +219,20 @@ export async function TaxYearPage({ params }: { params: Record<string, string | 
         </Card>
 
         <div className="grid gap-4 lg:grid-cols-2">
-          <Breakdown title="Income" lines={s.income.lines} total={s.income.totalMinor} />
-          <Breakdown title="Sent home" lines={s.sentHome.byPurpose} total={s.sentHome.totalMinor} totalLabel="Total, loans left out">
+          <Breakdown s={s} figure="income" title="Income" lines={s.income.lines} total={s.income.totalMinor} />
+          <Breakdown s={s} figure="sent-home" title="Sent home" lines={s.sentHome.byPurpose} total={s.sentHome.totalMinor} totalLabel="Total, loans left out">
             <p className="mt-4 text-xs text-muted">
-              Loans sent abroad: {formatMoney(s.sentHome.loansAbroadMinor)}, counted under loans, not here. Transfers recorded on Remittances this year:{" "}
+              <FigureLink s={s} figure="loans-abroad">
+                Loans sent abroad
+              </FigureLink>
+              : {formatMoney(s.sentHome.loansAbroadMinor)}, counted under loans, not here. Transfers recorded on Remittances this year:{" "}
               {formatMoney(s.recordedTransfersMinor)} in {s.recordedTransfers}, all purposes, fees included.
             </p>
           </Breakdown>
         </div>
 
         <div className="grid gap-4 lg:grid-cols-2">
-          <Breakdown title="Spending by category" lines={s.spending.byCategory} total={s.spending.totalMinor} />
+          <Breakdown s={s} figure="spending" title="Spending by category" lines={s.spending.byCategory} total={s.spending.totalMinor} />
           <Card className="sm:p-6">
             <h2 className="mb-4 text-sm font-medium">Loans, in pounds</h2>
             <dl className="grid grid-cols-3 gap-4 text-sm">
@@ -194,7 +252,13 @@ export async function TaxYearPage({ params }: { params: Record<string, string | 
                 <dd className="text-xs text-muted">{s.loans.netMinor >= 0 ? "more went out" : "more came in"}</dd>
               </div>
             </dl>
-            <p className="mt-4 text-xs text-muted">As on the Loans page. Loans never count as income, spending or sent home.</p>
+            <p className="mt-4 text-xs text-muted">
+              As on the{" "}
+              <Link href="/loans" className={linkClass}>
+                Loans page
+              </Link>
+              , where each payment is listed by person. Loans never count as income, spending or sent home.
+            </p>
           </Card>
         </div>
 
@@ -223,7 +287,13 @@ export async function TaxYearPage({ params }: { params: Record<string, string | 
                       </th>
                       {t.all.map((y) => (
                         <td key={y.year.start} className={`${td} whitespace-nowrap`}>
-                          {r.value(y)}
+                          {r.figure ? (
+                            <FigureLink s={y} figure={r.figure}>
+                              {r.value(y)}
+                            </FigureLink>
+                          ) : (
+                            r.value(y)
+                          )}
                         </td>
                       ))}
                     </tr>

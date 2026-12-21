@@ -20,6 +20,22 @@ describe("parseTransactionFilter", () => {
     expect(parseTransactionFilter({ q: "x".repeat(500) }).search).toHaveLength(100);
   });
 
+  it("keeps a range of days and a figure from another page, dropping malformed ones", () => {
+    expect(parseTransactionFilter({ from: "2030-04-06", to: "2031-04-05", figure: "income.other" })).toEqual({
+      from: "2030-04-06",
+      to: "2031-04-05",
+      figure: "income.other",
+      page: 1,
+    });
+    expect(parseTransactionFilter({ from: "2030-4-6", to: "2030-13-01", figure: "income.bonus" })).toEqual({ page: 1 });
+    expect(parseTransactionFilter({ figure: "sent-home.holiday" })).toEqual({ page: 1 });
+    expect(parseTransactionFilter({ ids: "x" } as never)).toEqual({ page: 1 });
+    expect(isFiltered(parseTransactionFilter({ figure: "invested" }))).toBe(true);
+    expect(filterToQuery(parseTransactionFilter({ from: "2030-04-06", to: "2031-04-05", figure: "spending.groceries" }), { page: 2 })).toBe(
+      "?from=2030-04-06&to=2031-04-05&figure=spending.groceries&page=2",
+    );
+  });
+
   it("uses the first value when a parameter repeats", () => {
     expect(parseTransactionFilter({ q: ["a", "b"] }).search).toBe("a");
   });

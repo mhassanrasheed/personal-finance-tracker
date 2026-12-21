@@ -76,24 +76,24 @@ describe("summariseTaxYear", () => {
     expect(s.income).toEqual({
       totalMinor: 321500,
       lines: [
-        { key: "salary", label: "Salary", minor: 300000 },
-        { key: "other", label: "Other income", minor: 20000 },
-        { key: "interest", label: "Interest", minor: 1500 },
+        { key: "salary", figure: "income.salary", label: "Salary", minor: 300000 },
+        { key: "other", figure: "income.other", label: "Other income", minor: 20000 },
+        { key: "interest", figure: "income.interest", label: "Interest", minor: 1500 },
       ],
     });
     expect(s.interestMinor).toBe(1500);
     expect(s.spending).toEqual({
       totalMinor: 84500,
       byCategory: [
-        { key: "groceries", label: "Groceries", minor: 50000 },
-        { key: "eating-out", label: "Eating out", minor: 34500 },
+        { key: "groceries", figure: "spending.groceries", label: "Groceries", minor: 50000 },
+        { key: "eating-out", figure: "spending.eating-out", label: "Eating out", minor: 34500 },
       ],
     });
     expect(s.sentHome).toEqual({
       totalMinor: 50000,
       byPurpose: [
-        { key: "home", label: "Home expenses", minor: 40000 },
-        { key: "charity", label: "Charity", minor: 10000 },
+        { key: "home", figure: "sent-home.home", label: "Home expenses", minor: 40000 },
+        { key: "charity", figure: "sent-home.charity", label: "Charity", minor: 10000 },
       ],
       loansAbroadMinor: 25000,
     });

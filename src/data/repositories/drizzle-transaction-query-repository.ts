@@ -35,6 +35,9 @@ export class DrizzleTransactionQueryRepository implements TransactionQueryReposi
       const { from, to } = monthRange(f.month);
       conditions.push(gte(transactions.localDate, from), lte(transactions.localDate, to));
     }
+    if (f.from) conditions.push(gte(transactions.localDate, f.from));
+    if (f.to) conditions.push(lte(transactions.localDate, f.to));
+    if (f.ids) conditions.push(f.ids.length ? inArray(transactions.id, [...f.ids]) : sql`false`);
     if (f.direction === "in") conditions.push(gt(transactions.amountMinor, 0));
     if (f.direction === "out") conditions.push(lt(transactions.amountMinor, 0));
     if (f.type) conditions.push(inArray(transactions.kind, [...KIND_GROUPS[f.type].kinds]));

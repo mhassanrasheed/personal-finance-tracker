@@ -18,6 +18,10 @@ export function TransactionFilters({
   const moreInUse = [filter.type, filter.direction, filter.sort].filter(Boolean).length;
   return (
     <form method="get" className="@container mb-6">
+      {/* A range or figure opened from another page stays while you narrow the list down. */}
+      {filter.from && <input type="hidden" name="from" value={filter.from} />}
+      {filter.to && <input type="hidden" name="to" value={filter.to} />}
+      {filter.figure && <input type="hidden" name="figure" value={filter.figure} />}
       <div className="grid grid-cols-2 items-end gap-3 @2xl:grid-cols-[repeat(3,minmax(0,1fr))_auto] @4xl:grid-cols-[minmax(0,1fr)_10rem_12rem_11rem_auto]">
         <Field label="Search" className="col-span-full min-w-0 @4xl:col-span-1">
           <span className="relative">

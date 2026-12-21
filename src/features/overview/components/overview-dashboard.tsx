@@ -51,7 +51,14 @@ export function OverviewDashboard({ dashboard, budgets }: { dashboard: Dashboard
             <Comparison dashboard={dashboard} />
           </LeadFigure>
           <SideFigures>
-            <SideFigure label="Money in" value={formatMoney(current.inMinor)} />
+            <SideFigure label="Money in" value={formatMoney(current.inMinor)}>
+              <Link
+                href={`/transactions?from=${current.start}&to=${current.end}&figure=income`}
+                className="mt-1 block text-sm text-muted underline decoration-line-strong underline-offset-4 transition-colors hover:text-accent"
+              >
+                See what came in
+              </Link>
+            </SideFigure>
             <SideFigure label="Sent abroad" value={formatMoney(current.sentAbroadMinor)}>
               <Link href="/remittances" className="mt-1 inline-block text-sm text-accent hover:underline">
                 Remittances

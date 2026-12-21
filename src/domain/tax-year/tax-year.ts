@@ -1,9 +1,9 @@
 import { type DashboardRow, isMoneyIn, spendOf } from "../dashboard/spending";
 import { type LedgerEntry, balanceChange, isMoneyOut } from "../loans";
-import { REMITTANCE_PURPOSES, type RemittancePurpose } from "../model/values";
-import { PURPOSE_CATEGORY, PURPOSE_LABELS, type Remittance, totalPaidMinor } from "../remittances/remittance";
+import { INCOME_LINES, incomeLineOf, loansAbroadOf, purposeOf, spendingKeyOf } from "../figures/figures";
+import { REMITTANCE_PURPOSES } from "../model/values";
+import { PURPOSE_LABELS, type Remittance, totalPaidMinor } from "../remittances/remittance";
 import { investedOf, type SavingsMonth, sentHomeOf } from "../savings/savings";
-import { REMITTANCE_KINDS } from "../transactions/kinds";
 
 /** A UK tax year runs from 6 April to 5 April. A tax year is named by the year it starts in. */
 export const TAX_YEAR_START = "04-06";
@@ -32,6 +32,8 @@ const daysBetween = (from: string, to: string) => (to < from ? 0 : dayNum(to) - 
 
 export interface Line {
   key: string;
+  /** The figure it is, for listing the transactions behind it, e.g. "income.other". */
+  figure: string;
   label: string;
   minor: number;
 }
@@ -84,18 +86,9 @@ export interface TaxYearInput {
   bankFrom: string | null;
 }
 
-const PURPOSE_OF = new Map<string, RemittancePurpose>(Object.entries(PURPOSE_CATEGORY).map(([p, slug]) => [slug, p as RemittancePurpose]));
-const isLoanRow = (r: DashboardRow) => r.categorySlug === "loans" || r.categoryLeafSlug === PURPOSE_CATEGORY.loan;
-
-function incomeLine(r: DashboardRow): { key: string; label: string } {
-  if (r.kind === "interest_earned") return { key: "interest", label: "Interest" };
-  if (r.categoryLeafSlug === "income.salary") return { key: "salary", label: "Salary" };
-  return { key: "other", label: "Other income" };
-}
-
-const addTo = (map: Map<string, Line>, key: string, label: string, minor: number) => {
+const addTo = (map: Map<string, Line>, figure: string, key: string, label: string, minor: number) => {
   if (minor === 0) return;
-  const l = map.get(key) ?? { key, label, minor: 0 };
+  const l = map.get(key) ?? { key, figure: `${figure}.${key}`, label, minor: 0 };
   l.minor += minor;
   map.set(key, l);
 };
@@ -128,16 +121,14 @@ export function summariseTaxYear(input: TaxYearInput, year: TaxYear, through: st
   let investedMinor = 0;
   for (const r of rows) {
     if (isMoneyIn(r)) {
-      const { key, label } = incomeLine(r);
-      addTo(income, key, label, r.amountMinor);
+      const key = incomeLineOf(r);
+      addTo(income, "income", key, INCOME_LINES[key], r.amountMinor);
       if (key === "interest") interestMinor += r.amountMinor;
     }
-    addTo(spending, r.categorySlug ?? "uncategorised", r.categoryName ?? "Not categorised", spendOf(r));
-    const home = sentHomeOf(r);
-    if (home !== 0) {
-      const p = PURPOSE_OF.get(r.categoryLeafSlug ?? "") ?? "other";
-      addTo(purposes, p, PURPOSE_LABELS[p], home);
-    } else if (REMITTANCE_KINDS.has(r.kind) && isLoanRow(r)) loansAbroadMinor -= r.amountMinor;
+    addTo(spending, "spending", spendingKeyOf(r), r.categoryName ?? "Not categorised", spendOf(r));
+    const p = purposeOf(r);
+    addTo(purposes, "sent-home", p, PURPOSE_LABELS[p], sentHomeOf(r));
+    loansAbroadMinor += loansAbroadOf(r);
     investedMinor += investedOf(r);
   }
   const sum = (m: Map<string, Line>) => [...m.values()].reduce((s, l) => s + l.minor, 0);

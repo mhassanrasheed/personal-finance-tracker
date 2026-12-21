@@ -80,6 +80,17 @@ describe("DrizzleTransactionQueryRepository (on real Postgres via PGlite)", () =
     await db.update(transactions).set({ categoryId: null }).where(inArray(transactions.id, [all[0]!.id, all[1]!.id]));
   });
 
+  it("filters by a range of days and by ids", async () => {
+    const all = (await repo.list({ page: 1 }, 100, 0)).items;
+    const days = [...new Set(all.map((t) => t.localDate))].sort();
+    const [from, to] = [days[1]!, days.at(-2)!];
+    const ranged = await repo.list({ from, to, page: 1 }, 100, 0);
+    expect(ranged.total).toBe(all.filter((t) => t.localDate >= from && t.localDate <= to).length);
+    const ids = all.slice(0, 3).map((t) => t.id);
+    expect((await repo.list({ ids, page: 1 }, 100, 0)).items.map((t) => t.id).sort()).toEqual([...ids].sort());
+    expect((await repo.list({ ids: [], page: 1 }, 100, 0)).total).toBe(0);
+  });
+
   it("filters by account, month and direction", async () => {
     const accounts = await repo.accounts();
     expect(accounts.map((a) => a.name)).toEqual(["American Express", "Barclays", "Monzo", "Starling"]);
