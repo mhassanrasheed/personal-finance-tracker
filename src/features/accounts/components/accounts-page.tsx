@@ -6,6 +6,7 @@ import { ConnectBanks } from "./connect-banks";
 import { ConnectionCard } from "./connection-card";
 import { signInResult } from "./labels";
 import { OtherAccounts } from "./other-accounts";
+import { ConnectionSummary } from "@/domain/connections";
 
 type SearchParams = Promise<Record<string, string | string[] | undefined>>;
 
@@ -33,7 +34,7 @@ export async function AccountsPage({ searchParams }: { searchParams: SearchParam
             <EmptyState>No bank connected yet. Connect one below and it syncs by itself.</EmptyState>
           ) : (
             <ul className="space-y-4">
-              {connections.map((c) => (
+              {connections.map((c: ConnectionSummary) => (
                 <ConnectionCard key={c.id} connection={c} />
               ))}
             </ul>
