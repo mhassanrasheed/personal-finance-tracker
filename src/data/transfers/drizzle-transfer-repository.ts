@@ -1,7 +1,38 @@
 import { and, eq, inArray, isNull, ne, notExists, or, sql } from "drizzle-orm";
 import type { TransferLeg, TransferPair, TransferRepository } from "@/domain/transfers";
 import type { Database } from "../db/client";
-import { accounts, transactionLinks, transactions } from "../db/schema";
+import { accounts, remittances, transactionLinks, transactions } from "../db/schema";
+
+type Tx = Parameters<Parameters<Database["transaction"]>[0]>[0];
+
+/**
+ * Drops automatic transfer pairs on these bank payments (all remittance-funding payments when none are given)
+ * and frees the other side: its kind is worked out again on the next run, and an automatic category cleared.
+ * Kinds and categories you set by hand, and pairs you made, are left alone. Returns how many pairs went.
+ */
+export async function dropAutoPairsOnRemittanceFunding(db: Database | Tx, paymentIds?: readonly string[]): Promise<number> {
+  const funding = db.select({ id: remittances.fundingTransactionId }).from(remittances).where(sql`${remittances.fundingTransactionId} is not null`);
+  const onPayment = (col: typeof transactionLinks.fromTransactionId | typeof transactionLinks.toTransactionId) => (paymentIds ? inArray(col, [...paymentIds]) : inArray(col, funding));
+  if (paymentIds && paymentIds.length === 0) return 0;
+  const dropped = await db
+    .delete(transactionLinks)
+    .where(and(eq(transactionLinks.source, "rule"), or(onPayment(transactionLinks.fromTransactionId), onPayment(transactionLinks.toTransactionId))))
+    .returning({ from: transactionLinks.fromTransactionId, to: transactionLinks.toTransactionId });
+  if (dropped.length === 0) return 0;
+  const fundingIds = new Set(
+    (await db.select({ id: remittances.fundingTransactionId }).from(remittances).where(inArray(remittances.fundingTransactionId, dropped.flatMap((d) => [d.from, d.to]).filter((x): x is string => x !== null)))).map((r) => r.id),
+  );
+  const others = dropped.flatMap((d) => [d.from, d.to]).filter((id): id is string => id !== null && !fundingIds.has(id));
+  if (others.length) {
+    const now = new Date();
+    await db.update(transactions).set({ kindSource: "default", updatedAt: now }).where(and(inArray(transactions.id, others), ne(transactions.kindSource, "user")));
+    await db
+      .update(transactions)
+      .set({ categoryId: null, categorySource: "default", categoryRuleId: null, updatedAt: now })
+      .where(and(inArray(transactions.id, others), inArray(transactions.categorySource, ["rule", "provider", "default"])));
+  }
+  return dropped.length;
+}
 
 export class DrizzleTransferRepository implements TransferRepository {
   constructor(private readonly db: Database) {}
@@ -25,6 +56,8 @@ export class DrizzleTransferRepository implements TransferRepository {
           isNull(transactions.supersededById),
           ne(transactions.status, "reversed"),
           ne(transactions.kindSource, "user"),
+          // A payment that paid for a remittance went to LemFi, not to another of your accounts.
+          notExists(this.db.select({ one: sql`1` }).from(remittances).where(eq(remittances.fundingTransactionId, transactions.id))),
           notExists(
             this.db
               .select({ one: sql`1` })
@@ -33,6 +66,10 @@ export class DrizzleTransferRepository implements TransferRepository {
           ),
         ),
       );
+  }
+
+  async unpairRemittanceFunding(): Promise<number> {
+    return this.db.transaction((tx) => dropAutoPairsOnRemittanceFunding(tx));
   }
 
   async saveLinks(pairs: TransferPair[]): Promise<void> {

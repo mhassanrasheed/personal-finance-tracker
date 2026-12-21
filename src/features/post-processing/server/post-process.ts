@@ -2,7 +2,7 @@ import "server-only";
 import { DrizzleCategorisationRepository, DrizzleClassificationRepository, DrizzleTransferRepository, getDb } from "@/data";
 import { categoriseTransactions } from "@/domain/categorisation";
 import { classifyTransactions } from "@/domain/classification";
-import { linkTransfers } from "@/domain/transfers";
+import { linkTransfers, unpairRemittanceFunding } from "@/domain/transfers";
 
 /**
  * Runs after every sync or import: gives new transactions their kind (purchase, transfer, ...),
@@ -12,6 +12,7 @@ import { linkTransfers } from "@/domain/transfers";
 export async function postProcess(): Promise<void> {
   try {
     const db = getDb();
+    await unpairRemittanceFunding(new DrizzleTransferRepository(db));
     await classifyTransactions(new DrizzleClassificationRepository(db));
     await linkTransfers(new DrizzleTransferRepository(db));
     await categoriseTransactions(new DrizzleCategorisationRepository(db));

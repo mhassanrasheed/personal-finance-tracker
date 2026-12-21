@@ -1,11 +1,12 @@
+import { eq } from "drizzle-orm";
 import { beforeEach, describe, expect, it } from "vitest";
 import type { Database } from "../../src/data/db/client";
-import { accounts, connections, transactionLinks, transactions } from "../../src/data/db/schema";
+import { accounts, categories, connections, remittances, transactionLinks, transactions } from "../../src/data/db/schema";
 import { DrizzleReferenceDataRepository } from "../../src/data/repositories/drizzle-reference-data-repository";
 import { DrizzleTransactionQueryRepository } from "../../src/data/repositories/drizzle-transaction-query-repository";
 import { DrizzleTransferRepository } from "../../src/data/transfers";
 import { seedReferenceData } from "../../src/domain/reference-data";
-import { linkTransfers } from "../../src/domain/transfers";
+import { linkTransfers, unpairRemittanceFunding } from "../../src/domain/transfers";
 import { createTestDb } from "../helpers/db";
 
 describe("DrizzleTransferRepository (PGlite)", () => {
@@ -60,6 +61,33 @@ describe("DrizzleTransferRepository (PGlite)", () => {
     const byId = new Map(page.items.map((i) => [i.id, i]));
     expect(byId.get(out)!.linkedAccountName).toBe("Monzo");
     expect(byId.get(inn)!.linkedAccountName).toBe("Barclays");
+  });
+
+  it("never pairs a payment that paid for a remittance, and undoes an automatic pair made before the remittance", async () => {
+    const lemfi = await tx(barclays, "lemfi", -5000, { kind: "bank_transfer_out", localDate: "2030-01-03" });
+    const arrived = await tx(monzo, "in", 5000, { kind: "internal_transfer", localDate: "2030-01-01" });
+    const [transfers] = await db.select().from(categories).where(eq(categories.slug, "transfers"));
+    await db.update(transactions).set({ categoryId: transfers!.id, categorySource: "rule" }).where(eq(transactions.id, arrived));
+    // Paired automatically before the LemFi statement said where the money went.
+    expect(await linkTransfers(new DrizzleTransferRepository(db))).toEqual({ linked: 1 });
+    await db.insert(remittances).values({ fundingTransactionId: lemfi, sentAt: new Date("2030-01-01T12:00:00Z"), sendAmountMinor: 5000, source: "lemfi_statement" });
+
+    expect(await unpairRemittanceFunding(new DrizzleTransferRepository(db))).toEqual({ unpaired: 1 });
+    expect(await db.select().from(transactionLinks)).toHaveLength(0);
+    const [freed] = await db.select().from(transactions).where(eq(transactions.id, arrived));
+    expect(freed).toMatchObject({ kindSource: "default", categoryId: null, categorySource: "default" });
+    // And it isn't paired again.
+    expect(await linkTransfers(new DrizzleTransferRepository(db))).toEqual({ linked: 0 });
+    expect(await unpairRemittanceFunding(new DrizzleTransferRepository(db))).toEqual({ unpaired: 0 });
+  });
+
+  it("keeps a pair you made by hand, even on a remittance payment", async () => {
+    const lemfi = await tx(barclays, "lemfi", -5000, { kind: "bank_transfer_out" });
+    const arrived = await tx(monzo, "in", 5000, { kind: "internal_transfer" });
+    await db.insert(transactionLinks).values({ fromTransactionId: lemfi, toTransactionId: arrived, linkType: "internal_transfer", confidence: "1.00", source: "user" });
+    await db.insert(remittances).values({ fundingTransactionId: lemfi, sentAt: new Date("2030-01-01T12:00:00Z"), sendAmountMinor: 5000, source: "manual" });
+    expect(await unpairRemittanceFunding(new DrizzleTransferRepository(db))).toEqual({ unpaired: 0 });
+    expect(await db.select().from(transactionLinks)).toHaveLength(1);
   });
 
   it("leaves rows set by hand, reversed or replaced alone", async () => {

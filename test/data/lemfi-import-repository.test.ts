@@ -1,7 +1,7 @@
 import { eq } from "drizzle-orm";
 import { beforeEach, describe, expect, it } from "vitest";
 import type { Database } from "../../src/data/db/client";
-import { accounts, categories, categoryRules, connections, merchants, remittances, transactions } from "../../src/data/db/schema";
+import { accounts, categories, categoryRules, connections, merchants, remittances, transactionLinks, transactions } from "../../src/data/db/schema";
 import { DrizzleLemfiImportRepository } from "../../src/data/remittances";
 import { DrizzleReferenceDataRepository } from "../../src/data/repositories/drizzle-reference-data-repository";
 import { seedReferenceData } from "../../src/domain/reference-data";
@@ -91,6 +91,18 @@ describe("DrizzleLemfiImportRepository (PGlite)", () => {
     // A payment another transfer already has is never taken twice.
     expect(await repo.linkFunding([{ reference: "statement:none", fundingTransactionId: taken }])).toBe(0);
     expect(await importLemfiStatement(repo, month(1))).toMatchObject({ linkedLater: 0 });
+  });
+
+  it("drops an automatic own-account pair on the payment it links", async () => {
+    const pay = await payment(barclays, "2030-01-10", -10000, "internal_transfer");
+    const [c] = await db.insert(connections).values({ institutionId: "monzo", integration: "monzo_api" }).returning();
+    const other = (await db.insert(accounts).values({ connectionId: c!.id, externalId: "m", type: "current", displayName: "Monzo" }).returning())[0]!.id;
+    const arrived = await payment(other, "2030-01-08", 10000, "internal_transfer");
+    await db.insert(transactionLinks).values({ fromTransactionId: pay, toTransactionId: arrived, linkType: "internal_transfer", confidence: "0.90", source: "rule" });
+    await importLemfiStatement(repo, month(1));
+    expect((await db.select().from(remittances))[0]!.fundingTransactionId).toBe(pay);
+    expect(await db.select().from(transactionLinks)).toHaveLength(0);
+    expect((await db.select().from(transactions).where(eq(transactions.id, arrived)))[0]!.kindSource).toBe("default");
   });
 
   it("leaves a kind you set by hand alone", async () => {

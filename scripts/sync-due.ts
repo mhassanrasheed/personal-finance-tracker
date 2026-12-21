@@ -10,7 +10,7 @@ import {
   masterKeyFromEnv,
 } from "../src/data";
 import { classifyTransactions } from "../src/domain/classification";
-import { linkTransfers } from "../src/domain/transfers";
+import { linkTransfers, unpairRemittanceFunding } from "../src/domain/transfers";
 import { categoriseTransactions } from "../src/domain/categorisation";
 import { runDueSyncs } from "../src/domain/scheduling";
 import { loadEnv } from "./load-env";
@@ -33,6 +33,7 @@ try {
   });
   console.log(`Checked ${report.checked} connection(s); synced ${report.results.length}.`);
   for (const r of report.results) console.log(`- ${r.status}`);
+  await unpairRemittanceFunding(new DrizzleTransferRepository(db));
   await classifyTransactions(new DrizzleClassificationRepository(db));
   await linkTransfers(new DrizzleTransferRepository(db));
   await categoriseTransactions(new DrizzleCategorisationRepository(db));

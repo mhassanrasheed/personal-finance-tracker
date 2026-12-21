@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { linkTransfers, matchTransfers, type TransferLeg, type TransferRepository } from "../../src/domain/transfers";
+import { linkTransfers, matchTransfers, type TransferLeg, type TransferRepository, unpairRemittanceFunding } from "../../src/domain/transfers";
 
 let n = 0;
 function leg(p: Partial<TransferLeg> & Pick<TransferLeg, "accountId" | "amountMinor" | "localDate">): TransferLeg {
@@ -90,8 +90,10 @@ describe("linkTransfers", () => {
         leg({ accountId: "b", amountMinor: 700, localDate: "2030-01-01", kind: "internal_transfer" }),
       ],
       saveLinks: async (p) => void saved.push(...p),
+      unpairRemittanceFunding: async () => 2,
     };
     expect(await linkTransfers(repo)).toEqual({ linked: 1 });
     expect(saved).toHaveLength(1);
+    expect(await unpairRemittanceFunding(repo)).toEqual({ unpaired: 2 });
   });
 });

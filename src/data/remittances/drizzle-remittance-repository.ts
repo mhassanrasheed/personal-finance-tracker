@@ -4,6 +4,7 @@ import type { RemittancePurpose } from "@/domain/model/values";
 import { PURPOSE_CATEGORY, type Remittance, type RemittanceInput, RemittanceInputError, type RemittanceRepository, type WaitingPayment } from "@/domain/remittances";
 import type { Database } from "../db/client";
 import { accounts, categories, remittances, transactions } from "../db/schema";
+import { dropAutoPairsOnRemittanceFunding } from "../transfers/drizzle-transfer-repository";
 
 /** Postgres "unique_violation"; the driver may wrap the error, so look at its cause too. */
 function isUniqueViolation(e: unknown): boolean {
@@ -86,6 +87,7 @@ export class DrizzleRemittanceRepository implements RemittanceRepository {
           notes: input.notes,
         })
         .returning({ id: remittances.id });
+      if (input.fundingTransactionId) await dropAutoPairsOnRemittanceFunding(this.db, [input.fundingTransactionId]);
       return row!.id;
     } catch (e) {
       if (isUniqueViolation(e)) throw new RemittanceInputError("A remittance with that reference or bank payment is already recorded.");

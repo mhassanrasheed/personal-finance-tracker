@@ -13,6 +13,7 @@ import type { Database } from "../db/client";
 
 type Tx = Parameters<Parameters<Database["transaction"]>[0]>[0];
 import { accounts, categories, categoryRules, remittances, transactions } from "../db/schema";
+import { dropAutoPairsOnRemittanceFunding } from "../transfers/drizzle-transfer-repository";
 
 const REMITTANCE_CATEGORY = "international-transfers";
 
@@ -118,6 +119,8 @@ export class DrizzleLemfiImportRepository implements LemfiImportRepository {
       .from(categories)
       .where(inArray(categories.slug, Object.values(PURPOSE_CATEGORY)));
     const categoryIdOf = new Map(slugs.map((c) => [c.slug, c.id]));
+    // LemFi says where this money went, so an automatic "between your own accounts" pair on it was wrong.
+    await dropAutoPairsOnRemittanceFunding(tx, rows.map((r) => r.fundingTransactionId).filter((id): id is string => id !== null));
       const now = new Date();
       for (const r of rows) {
         if (!r.fundingTransactionId) continue;

@@ -1,7 +1,7 @@
 import { createDatabase, DrizzleCategorisationRepository, DrizzleClassificationRepository, DrizzleTransferRepository } from "../src/data";
 import { categoriseTransactions } from "../src/domain/categorisation";
 import { classifyTransactions } from "../src/domain/classification";
-import { linkTransfers } from "../src/domain/transfers";
+import { linkTransfers, unpairRemittanceFunding } from "../src/domain/transfers";
 import { loadEnv } from "./load-env";
 
 /**
@@ -15,6 +15,8 @@ if (!url) throw new Error("DATABASE_URL is not set. Copy .env.example to .env an
 
 const { db, close } = createDatabase(url);
 try {
+  const { unpaired } = await unpairRemittanceFunding(new DrizzleTransferRepository(db));
+  if (unpaired) console.log(`Unpaired ${unpaired} automatic transfer pair(s) on payments that paid for a remittance.`);
   const report = await classifyTransactions(new DrizzleClassificationRepository(db), { redo: process.argv.includes("--redo") });
   console.log(`Checked ${report.checked} transaction(s); ${report.changed} changed.`);
   for (const [kind, n] of Object.entries(report.byKind).sort((a, b) => b[1] - a[1])) console.log(`  ${kind}: ${n}`);
