@@ -78,6 +78,13 @@
       "when": 1797866643830,
       "tag": "0010_shared_bills",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1797868801287,
+      "tag": "0011_card_statements",
+      "breakpoints": true
     }
   ]
 }

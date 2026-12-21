@@ -256,6 +256,15 @@ Loans in the UK have their own category, Loans (not spending), with Money you le
 
 Migration 0008 adds its table. Reading the file: `src/domain/splitwise`; storage: `src/data/splitwise`.
 
+### Cards: what you owe and when it clears
+
+**Built:** `/cards`, for open credit cards and Flex accounts (`is_liability`, or type `credit_card`/`flex`). Balances stay off the Overview. Logic: `src/domain/cards`; storage: `src/data/cards`.
+
+- **Balance owed:** starts from the newest known balance: the bank's (the latest balance snapshot, e.g. Monzo Flex; banks give it negative while you owe) or a statement balance you enter for cards without one (`card_statements`, migration 0011, one per card). Transactions after it are added on: charges raise it, repayments and refunds lower it. With neither, it adds up every transaction, taking nothing as owed before the first, and says so.
+- **Averages:** repayments (`card_repayment`, `flex_repayment`, or money moved in from your own accounts) and new spending (charges less refunds) a month, over up to 6 whole months before the month the balance is known in.
+- **Forecast:** months until the balance is paid off at those rates; "not clearing at this rate" when new spending keeps up with repayments. "If I pay a month" tries another repayment, with and without new spending; nothing is saved. Interest and fees show only when the card has them; no rates are assumed. Monzo's API gives no Flex plan details, so Flex is forecast the same way.
+- Repayments stay moves between your own accounts: spending totals don't change.
+
 ### Shared bills: only your share is spending
 
 **Built:** `/shared-bills`. Each Splitwise expense you are part of also keeps what it cost, what you paid and your share (`splitwise_bills`, migration 0010; settle-ups are never bills). Re-import the export once after migrating to fill it in. The rule lives in `src/domain/shared-spending`; every spending total reads rows through it.

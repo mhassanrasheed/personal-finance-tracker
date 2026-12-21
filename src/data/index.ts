@@ -50,3 +50,4 @@ export { DrizzleLoanRepository } from "./loans";
 export { DrizzleSplitwiseRepository } from "./splitwise";
 export { DrizzleRecurringRepository } from "./recurring";
 export { DrizzleSharedSpendingRepository } from "./shared-spending";
+export { DrizzleCardRepository } from "./cards";

@@ -559,6 +559,20 @@ export const recurringChoices = pgTable("recurring_choices", {
   ...timestamps,
 });
 
+/** A card's balance from a statement you entered: what you owed at the end of that day. One per card. */
+export const cardStatements = pgTable(
+  "card_statements",
+  {
+    accountId: uuid("account_id")
+      .primaryKey()
+      .references(() => accounts.id, { onDelete: "cascade" }),
+    statementDate: date("statement_date").notNull(),
+    owedMinor: bigint("owed_minor", { mode: "number" }).notNull(),
+    ...timestamps,
+  },
+  (t) => [check("card_statements_owed", sql`${t.owedMinor} >= 0`)],
+);
+
 /** What each Splitwise expense cost and how much of it was yours. Settle-ups and expenses without you aren't kept. */
 export const splitwiseBills = pgTable(
   "splitwise_bills",
