@@ -11,7 +11,9 @@ export const metadata: Metadata = {
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="en-GB" className={`${plexSans.variable} ${plexMono.variable}`} suppressHydrationWarning>
-      <body className="min-h-screen bg-page font-sans text-ink antialiased">
+      {/* Browser extensions such as Grammarly add attributes to <body> before React loads; this only
+          ignores attribute differences on <body> itself, never on what is inside it. */}
+      <body className="min-h-screen bg-page font-sans text-ink antialiased" suppressHydrationWarning>
         <ThemeScript />
         {children}
       </body>

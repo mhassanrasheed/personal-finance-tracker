@@ -5,6 +5,7 @@ import type {
   ProviderAdapter,
   ProviderBalance,
   ProviderCredentials,
+  ProviderPot,
   ProviderTransaction,
 } from "@/domain/ports/provider-adapter";
 import { type FetchLike, getJson } from "../http";
@@ -30,6 +31,14 @@ interface MonzoAccount {
   currency?: string;
   account_number?: string;
   sort_code?: string;
+}
+interface MonzoPot {
+  id: string;
+  name?: string;
+  balance: number;
+  currency?: string;
+  goal_amount?: number | null;
+  deleted?: boolean;
 }
 interface MonzoTransaction {
   id: string;
@@ -95,6 +104,25 @@ export class MonzoAdapter implements ProviderAdapter {
     for (const id of accountExternalIds) {
       const b = await this.get<{ balance: number; currency: string }>(`/balance?${new URLSearchParams({ account_id: id })}`, creds);
       out.push({ accountExternalId: id, asOf, currentMinor: b.balance, currency: b.currency });
+    }
+    return out;
+  }
+
+  async fetchPots(creds: ProviderCredentials, accountExternalIds: string[]): Promise<ProviderPot[]> {
+    const out: ProviderPot[] = [];
+    for (const id of accountExternalIds) {
+      const { pots } = await this.get<{ pots: MonzoPot[] }>(`/pots?${new URLSearchParams({ current_account_id: id })}`, creds);
+      for (const p of pots) {
+        out.push({
+          accountExternalId: id,
+          externalId: p.id,
+          name: p.name?.trim() || "Pot",
+          balanceMinor: p.balance,
+          ...(typeof p.goal_amount === "number" && p.goal_amount > 0 && { goalMinor: p.goal_amount }),
+          currency: p.currency ?? "GBP",
+          closed: Boolean(p.deleted),
+        });
+      }
     }
     return out;
   }

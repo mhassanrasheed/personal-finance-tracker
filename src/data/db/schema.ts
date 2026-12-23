@@ -155,6 +155,8 @@ export const connections = pgTable(
     consecutiveFailures: integer("consecutive_failures").notNull().default(0),
     /** Opaque per-provider sync cursor (e.g. last seen transaction id / date). */
     cursor: jsonb("cursor"),
+    /** Why pots or spaces couldn't be read on the last sync (e.g. a missing permission); null when they could. Safe to show. */
+    potsError: text("pots_error"),
     ...timestamps,
   },
   (t) => [index("connections_status_idx").on(t.status)],
@@ -205,6 +207,41 @@ export const balanceSnapshots = pgTable(
     source: integrationEnum("source").notNull(),
   },
   (t) => [uniqueIndex("balance_snapshots_account_asof_uq").on(t.accountId, t.asOf)],
+);
+
+/** Monzo pots and Starling spaces: money set aside inside a current account. */
+export const pots = pgTable(
+  "pots",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    /** The account the pot belongs to; moves into and out of it show up there. */
+    accountId: uuid("account_id")
+      .notNull()
+      .references(() => accounts.id),
+    /** The provider's pot or savings goal id. */
+    externalId: text("external_id").notNull(),
+    name: text("name").notNull(),
+    currency: char("currency", { length: 3 }).notNull(),
+    balanceMinor: bigint("balance_minor", { mode: "number" }).notNull(),
+    goalMinor: bigint("goal_minor", { mode: "number" }),
+    /** Deleted or closed at the provider; kept for its history. */
+    closed: boolean("closed").notNull().default(false),
+    ...timestamps,
+  },
+  (t) => [uniqueIndex("pots_account_external_uq").on(t.accountId, t.externalId)],
+);
+
+/** A pot's balance, one per day it was synced (the last sync of the day wins). */
+export const potBalances = pgTable(
+  "pot_balances",
+  {
+    potId: uuid("pot_id")
+      .notNull()
+      .references(() => pots.id, { onDelete: "cascade" }),
+    day: date("day").notNull(),
+    balanceMinor: bigint("balance_minor", { mode: "number" }).notNull(),
+  },
+  (t) => [uniqueIndex("pot_balances_pot_day_uq").on(t.potId, t.day)],
 );
 
 // ---------------------------------------------------------------------------

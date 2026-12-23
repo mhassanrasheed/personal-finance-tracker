@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { FetchLike } from "../../../src/data/providers/http";
 import { ProviderHttpError } from "../../../src/data/providers/http";
 import { StarlingAdapter, starlingStatus } from "../../../src/data/providers/starling/starling-adapter";
-import { RateLimitedError, ReauthRequiredError } from "../../../src/domain/ports/provider-adapter";
+import { PotsUnavailableError, RateLimitedError, ReauthRequiredError } from "../../../src/domain/ports/provider-adapter";
 
 // Everything below is invented: fake token, fake ids, fake merchants.
 const BASE = "https://starling.test/api/v2";
@@ -117,5 +117,31 @@ describe("StarlingAdapter", () => {
     const other = await new StarlingAdapter(fakeFetch({}, 500).fn, BASE).listAccounts(CREDS).catch((e) => e);
     expect(other).toBeInstanceOf(ProviderHttpError);
     expect(String(other.message)).not.toContain(CREDS.accessToken);
+  });
+});
+
+describe("Starling spaces", () => {
+  it("reads each account's spaces as pots, with their targets", async () => {
+    const { fn, calls } = fakeFetch({
+      "/account/acc-0001/savings-goals": {
+        savingsGoalList: [
+          { savingsGoalUid: "goal-1", name: "Example Holiday", target: { currency: "GBP", minorUnits: 100000 }, totalSaved: { currency: "GBP", minorUnits: 25000 }, state: "ACTIVE" },
+          { savingsGoalUid: "goal-2", name: " ", totalSaved: { currency: "GBP", minorUnits: 0 }, state: "ARCHIVED" },
+        ],
+      },
+    });
+    const pots = await new StarlingAdapter(fn, BASE).fetchPots(CREDS, ["acc-0001"]);
+    expect(pots).toEqual([
+      { accountExternalId: "acc-0001", externalId: "goal-1", name: "Example Holiday", balanceMinor: 25000, goalMinor: 100000, currency: "GBP", closed: false },
+      { accountExternalId: "acc-0001", externalId: "goal-2", name: "Space", balanceMinor: 0, currency: "GBP", closed: true },
+    ]);
+    expect(calls[0]!.auth).toBe(`Bearer ${CREDS.accessToken}`);
+  });
+
+  it("says which permission is missing instead of asking to reconnect", async () => {
+    const err = await new StarlingAdapter(fakeFetch({}, 403).fn, BASE).fetchPots(CREDS, ["acc-0001"]).catch((e) => e);
+    expect(err).toBeInstanceOf(PotsUnavailableError);
+    expect(err.message).toContain("savings-goal:read");
+    expect(await new StarlingAdapter(fakeFetch({}, 401).fn, BASE).fetchPots(CREDS, ["acc-0001"]).catch((e) => e)).toBeInstanceOf(ReauthRequiredError);
   });
 });

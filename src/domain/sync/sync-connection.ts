@@ -3,11 +3,12 @@ import {
   type FetchWindow,
   type ProviderAdapter,
   type ProviderCredentials,
+  PotsUnavailableError,
   RateLimitedError,
   ReauthRequiredError,
 } from "../ports/provider-adapter";
 import type { SyncResult, SyncTrigger } from "./model";
-import { normaliseTransactions } from "./normalise";
+import { normaliseTransactions, toLocalDate } from "./normalise";
 import { reconcilePending } from "./pending";
 import type { SyncRepository } from "./repository";
 
@@ -66,6 +67,8 @@ export async function syncConnection(deps: SyncDeps, connectionId: string, trigg
       }),
     );
 
+    await syncPots(deps, connectionId, creds, accountIds, now);
+
     const window = fetchWindow(connection.lastSuccessAt, now);
     for (const [externalAccountId, accountId] of accountIds) {
       try {
@@ -107,6 +110,28 @@ export async function syncConnection(deps: SyncDeps, connectionId: string, trigg
 
   await deps.repo.finishRun(runId, result);
   return result;
+}
+
+/**
+ * Pots and spaces, where the provider has them. A token that may not see them doesn't stop the sync: the reason
+ * is kept on the connection to show on the Savings page, and is cleared once they can be read.
+ */
+async function syncPots(deps: SyncDeps, connectionId: string, creds: ProviderCredentials, accountIds: Map<string, string>, now: Date): Promise<void> {
+  if (!deps.adapter.fetchPots) return;
+  try {
+    const pots = await deps.adapter.fetchPots(creds, [...accountIds.keys()]);
+    await deps.repo.savePots(
+      pots.flatMap((pot) => {
+        const accountId = accountIds.get(pot.accountExternalId);
+        return accountId ? [{ accountId, pot }] : [];
+      }),
+      toLocalDate(now),
+    );
+    await deps.repo.setPotsError(connectionId, null);
+  } catch (e) {
+    if (!(e instanceof PotsUnavailableError)) throw e;
+    await deps.repo.setPotsError(connectionId, e.message);
+  }
 }
 
 async function refreshIfNeeded(deps: SyncDeps, ref: string, creds: ProviderCredentials, now: Date): Promise<ProviderCredentials> {

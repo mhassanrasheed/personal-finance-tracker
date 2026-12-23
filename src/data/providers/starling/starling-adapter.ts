@@ -5,9 +5,11 @@ import type {
   ProviderAdapter,
   ProviderBalance,
   ProviderCredentials,
+  ProviderPot,
   ProviderTransaction,
   TxStatus,
 } from "@/domain/ports/provider-adapter";
+import { PotsUnavailableError, ReauthRequiredError } from "@/domain/ports/provider-adapter";
 import { type FetchLike, getJson } from "../http";
 
 /**
@@ -17,7 +19,9 @@ import { type FetchLike, getJson } from "../http";
  */
 export const STARLING_API = "https://api.starlingbank.com/api/v2";
 /** The permissions the token needs. Starling can't add permissions to an existing token. */
-export const STARLING_SCOPES = ["account:read", "account-list:read", "account-identifier:read", "balance:read", "transaction:read"];
+export const STARLING_SCOPES = ["account:read", "account-list:read", "account-identifier:read", "balance:read", "transaction:read", "savings-goal:read"];
+/** Needed for spaces only; a token without it still syncs everything else. */
+export const STARLING_SPACES_SCOPE = "savings-goal:read";
 const MAX_WINDOW_DAYS = 90;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -31,6 +35,13 @@ interface StarlingAccount {
   defaultCategory: string;
   currency: string;
   name: string;
+}
+interface StarlingSavingsGoal {
+  savingsGoalUid: string;
+  name?: string;
+  target?: Money;
+  totalSaved: Money;
+  state?: string;
 }
 interface StarlingFeedItem {
   feedItemUid: string;
@@ -137,6 +148,34 @@ export class StarlingAdapter implements ProviderAdapter {
       items.push(...page.feedItems);
     }
     return items.flatMap((item) => toTransaction(accountExternalId, item));
+  }
+
+  /** Spaces (savings goals). A token without savings-goal:read can't see them; that alone isn't a reason to reconnect. */
+  async fetchPots(creds: ProviderCredentials, accountExternalIds: string[]): Promise<ProviderPot[]> {
+    const out: ProviderPot[] = [];
+    for (const id of accountExternalIds) {
+      let goals: StarlingSavingsGoal[];
+      try {
+        ({ savingsGoalList: goals } = await this.get<{ savingsGoalList: StarlingSavingsGoal[] }>(`/account/${encodeURIComponent(id)}/savings-goals`, creds));
+      } catch (e) {
+        if (e instanceof ReauthRequiredError && e.message.includes("permission")) {
+          throw new PotsUnavailableError(`Starling spaces need the ${STARLING_SPACES_SCOPE} permission on your access token.`);
+        }
+        throw e;
+      }
+      for (const g of goals ?? []) {
+        out.push({
+          accountExternalId: id,
+          externalId: g.savingsGoalUid,
+          name: g.name?.trim() || "Space",
+          balanceMinor: g.totalSaved.minorUnits,
+          ...(g.target && g.target.minorUnits > 0 && { goalMinor: g.target.minorUnits }),
+          currency: g.totalSaved.currency,
+          closed: Boolean(g.state && g.state !== "ACTIVE"),
+        });
+      }
+    }
+    return out;
   }
 
   async consentStatus(creds: ProviderCredentials): Promise<ConsentInfo> {

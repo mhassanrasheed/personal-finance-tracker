@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { type DashboardRow, loadDashboard } from "../../src/domain/dashboard";
-import { investedOf, loadSavings, monthFor, monthlySavings, sentHomeOf, summariseSavings } from "../../src/domain/savings";
+import { intoPotsOf, investedOf, loadSavings, monthFor, monthlySavings, sentHomeOf, summariseSavings } from "../../src/domain/savings";
 
 let n = 0;
 const row = (localDate: string, amountMinor: number, kind: DashboardRow["kind"], x: Partial<DashboardRow> = {}): DashboardRow => ({
@@ -21,6 +21,24 @@ const spend = (date: string, minor: number) => row(date, -minor, "card_purchase"
 const home = (date: string, minor: number, x: Partial<DashboardRow> = {}) => row(date, -minor, "remittance", { categorySlug: "international-transfers", categoryLeafSlug: "international-transfers.home", categoryIsSpending: false, ...x });
 
 describe("monthlySavings", () => {
+  it("splits what you kept into invested, moved into pots and left in your accounts", () => {
+    const pot = (d: string, minor: number, x: Partial<DashboardRow> = {}) =>
+      row(d, minor, "savings_transfer", { categorySlug: "savings-investments", categoryIsSpending: false, potId: "pot-1", ...x });
+    const rows = [
+      pay("2030-03-01"),
+      spend("2030-03-02", 100000),
+      pot("2030-03-03", -50000),
+      pot("2030-03-04", 10000),
+      // A pot payment filed as spending stays spending, not a move into the pot.
+      pot("2030-03-05", -2000, { kind: "card_purchase", categorySlug: "groceries", categoryIsSpending: true }),
+      // A move to a savings account that isn't a pot is left in your accounts.
+      row("2030-03-06", -30000, "savings_transfer", { categorySlug: "savings-investments", categoryIsSpending: false }),
+    ];
+    const [m] = monthlySavings(rows, ["2030-03"], "2030-04");
+    expect(m).toMatchObject({ spentMinor: 102000, keptMinor: 198000, intoPotsMinor: 40000, leftMinor: 158000 });
+    expect(rows.map(intoPotsOf)).toEqual([0, 0, 50000, -10000, 0, 0]);
+  });
+
   it("keeps income less spending and money sent home, leaving out loans, transfers and repayments", () => {
     const rows = [
       pay("2030-03-01"),
@@ -35,7 +53,7 @@ describe("monthlySavings", () => {
       row("2030-03-16", 1200, "interest_earned"),
     ];
     expect(monthlySavings(rows, ["2030-03"], "2030-04")).toEqual([
-      { month: "2030-03", incomeMinor: 301200, spentMinor: 95000, sentHomeMinor: 50000, investedMinor: 0, keptMinor: 156200, leftMinor: 156200, rate: 156200 / 301200, finished: true },
+      { month: "2030-03", incomeMinor: 301200, spentMinor: 95000, sentHomeMinor: 50000, investedMinor: 0, intoPotsMinor: 0, keptMinor: 156200, leftMinor: 156200, rate: 156200 / 301200, finished: true },
     ]);
   });
 
@@ -98,7 +116,7 @@ describe("summariseSavings", () => {
   it("leads with the last finished month until this one has income, and averages finished months", () => {
     const s = summariseSavings(months, "2030-03");
     expect(s.lead?.month).toBe("2030-02");
-    expect(s.lastTwelve).toEqual({ months: 3, incomeMinor: 800000, keptMinor: 250000, investedMinor: 0, avgKeptMinor: 83333, rate: 250000 / 800000 });
+    expect(s.lastTwelve).toEqual({ months: 3, incomeMinor: 800000, keptMinor: 250000, investedMinor: 0, intoPotsMinor: 0, avgKeptMinor: 83333, rate: 250000 / 800000 });
     expect(s.yearToDate).toMatchObject({ months: 3, keptMinor: 295000 });
     expect([s.best?.month, s.worst?.month]).toEqual(["2030-02", "2029-12"]);
   });

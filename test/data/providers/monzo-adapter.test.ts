@@ -128,6 +128,29 @@ describe("MonzoAdapter", () => {
   });
 });
 
+describe("Monzo pots", () => {
+  it("reads each account's pots, keeping deleted ones marked closed", async () => {
+    const { fn, calls } = fakeFetch((url) =>
+      url.pathname === "/pots"
+        ? {
+            json: {
+              pots: [
+                { id: "pot_fake_1", name: "Example Rainy Day", balance: 12000, currency: "GBP", goal_amount: 50000, deleted: false },
+                { id: "pot_fake_2", name: "Example Old Pot", balance: 0, currency: "GBP", goal_amount: null, deleted: true },
+              ],
+            },
+          }
+        : { status: 404 },
+    );
+    const pots = await new MonzoAdapter(CONFIG, fn, BASE, () => NOW).fetchPots(CREDS, ["acc_fake_current"]);
+    expect(new URL(calls[0]!.url).searchParams.get("current_account_id")).toBe("acc_fake_current");
+    expect(pots).toEqual([
+      { accountExternalId: "acc_fake_current", externalId: "pot_fake_1", name: "Example Rainy Day", balanceMinor: 12000, goalMinor: 50000, currency: "GBP", closed: false },
+      { accountExternalId: "acc_fake_current", externalId: "pot_fake_2", name: "Example Old Pot", balanceMinor: 0, currency: "GBP", closed: true },
+    ]);
+  });
+});
+
 describe("Monzo OAuth", () => {
   it("builds the sign-in URL with the state", () => {
     const url = new URL(monzoAuthorizeUrl(CONFIG, "fake-state"));

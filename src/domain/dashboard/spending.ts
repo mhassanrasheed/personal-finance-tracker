@@ -25,6 +25,8 @@ export interface DashboardRow {
   categoryLeafSlug?: string | null;
   /** false for transfers, savings, repayments...: never spending, whatever the kind. */
   categoryIsSpending: boolean | null;
+  /** Set on a move into or out of one of your pots or spaces: which one. */
+  potId?: string | null;
   description: string;
   account: string;
   /** Set when only part of the payment was yours, e.g. a bill you paid for friends: what counts as your spending. */

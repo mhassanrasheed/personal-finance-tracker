@@ -1,5 +1,5 @@
 import type { ConnectionStatus, Integration } from "../model/values";
-import type { ProviderAccount, ProviderBalance } from "../ports/provider-adapter";
+import type { ProviderAccount, ProviderBalance, ProviderPot } from "../ports/provider-adapter";
 import type { ConnectionForSync, StoredPending, SyncResult, SyncTransaction, SyncTrigger } from "./model";
 
 /** Port: storage used by the sync engine. Implemented in src/data/sync. */
@@ -16,6 +16,10 @@ export interface SyncRepository {
   /** Creates missing accounts and refreshes names and masked identifiers. Returns external id -> account id. */
   upsertAccounts(connectionId: string, accounts: ProviderAccount[]): Promise<Map<string, string>>;
   saveBalances(source: Integration, balances: { accountId: string; balance: ProviderBalance }[]): Promise<void>;
+  /** Creates or updates pots and records each one's balance for `day` (a UK day). */
+  savePots(pots: { accountId: string; pot: ProviderPot }[], day: string): Promise<void>;
+  /** Why pots couldn't be read on this sync, or null when they could. */
+  setPotsError(connectionId: string, error: string | null): Promise<void>;
 
   /**
    * Inserts new rows and updates changed ones (status, amount, dates, description), keyed by

@@ -18,7 +18,9 @@ export interface SavingsMonth {
   keptMinor: number;
   /** Paid into investments, less what came back out. Part of what you kept. */
   investedMinor: number;
-  /** Kept less invested: what stayed in your accounts. */
+  /** Moved into your pots and spaces, less what came back out. Part of what you kept. */
+  intoPotsMinor: number;
+  /** Kept less invested and moved into pots: what stayed in your accounts. */
   leftMinor: number;
   /** Kept as a share of income; null with no income. */
   rate: number | null;
@@ -31,6 +33,7 @@ export interface SavingsTotals {
   incomeMinor: number;
   keptMinor: number;
   investedMinor: number;
+  intoPotsMinor: number;
   /** Kept a month, on average. */
   avgKeptMinor: number;
   /** All kept over all income; null with no income. */
@@ -79,6 +82,15 @@ export function investedOf(r: Pick<DashboardRow, "amountMinor" | "description" |
   return filed || platform ? -r.amountMinor : 0;
 }
 
+/**
+ * Money a row moved into one of your pots or spaces (or, negative, took back out). Only moves that count as
+ * nothing else: a pot payment filed as spending, income, money sent home or investing stays counted there.
+ */
+export function intoPotsOf(r: DashboardRow): number {
+  if (!r.potId || spendOf(r) !== 0 || isMoneyIn(r) || sentHomeOf(r) !== 0 || investedOf(r) !== 0) return 0;
+  return -r.amountMinor;
+}
+
 /** The month a row counts in. With `salaryNextMonth`, pay arriving from the 25th counts towards the next month. */
 export function monthFor(r: Pick<DashboardRow, "localDate" | "kind" | "amountMinor" | "categoryIsSpending" | "categorySlug">, salaryNextMonth: boolean): string {
   const month = r.localDate.slice(0, 7);
@@ -94,7 +106,7 @@ const rateOf = (kept: number, income: number) => (income > 0 ? kept / income : n
  * split into what went into investments and what was left in your accounts.
  */
 export function monthlySavings(rows: readonly DashboardRow[], months: readonly string[], current: string, salaryNextMonth = false): SavingsMonth[] {
-  const by = new Map(months.map((m) => [m, { month: m, incomeMinor: 0, spentMinor: 0, sentHomeMinor: 0, investedMinor: 0, seen: false }]));
+  const by = new Map(months.map((m) => [m, { month: m, incomeMinor: 0, spentMinor: 0, sentHomeMinor: 0, investedMinor: 0, intoPotsMinor: 0, seen: false }]));
   for (const r of rows) {
     const m = by.get(monthFor(r, salaryNextMonth));
     if (!m) continue;
@@ -103,13 +115,14 @@ export function monthlySavings(rows: readonly DashboardRow[], months: readonly s
     m.spentMinor += spendOf(r);
     m.sentHomeMinor += sentHomeOf(r);
     m.investedMinor += investedOf(r);
+    m.intoPotsMinor += intoPotsOf(r);
   }
   // Months before the first one with any transaction are before your history starts.
   const list = [...by.values()];
   const first = list.findIndex((m) => m.seen);
   return (first < 0 ? [] : list.slice(first)).map(({ seen: _, ...m }) => {
     const keptMinor = m.incomeMinor - m.spentMinor - m.sentHomeMinor;
-    return { ...m, keptMinor, leftMinor: keptMinor - m.investedMinor, rate: rateOf(keptMinor, m.incomeMinor), finished: m.month < current };
+    return { ...m, keptMinor, leftMinor: keptMinor - m.investedMinor - m.intoPotsMinor, rate: rateOf(keptMinor, m.incomeMinor), finished: m.month < current };
   });
 }
 
@@ -118,7 +131,8 @@ function totals(months: readonly SavingsMonth[]): SavingsTotals | null {
   const incomeMinor = months.reduce((s, m) => s + m.incomeMinor, 0);
   const keptMinor = months.reduce((s, m) => s + m.keptMinor, 0);
   const investedMinor = months.reduce((s, m) => s + m.investedMinor, 0);
-  return { months: months.length, incomeMinor, keptMinor, investedMinor, avgKeptMinor: Math.round(keptMinor / months.length), rate: rateOf(keptMinor, incomeMinor) };
+  const intoPotsMinor = months.reduce((s, m) => s + m.intoPotsMinor, 0);
+  return { months: months.length, incomeMinor, keptMinor, investedMinor, intoPotsMinor, avgKeptMinor: Math.round(keptMinor / months.length), rate: rateOf(keptMinor, incomeMinor) };
 }
 
 export function summariseSavings(months: SavingsMonth[], current: string, salaryNextMonth = false): Savings {

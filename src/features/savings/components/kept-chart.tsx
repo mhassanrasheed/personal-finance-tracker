@@ -8,16 +8,17 @@ const striped = (colour: string) => `repeating-linear-gradient(135deg, ${colour}
 
 const SERIES = [
   { key: "investedMinor", label: "Invested", colour: "var(--accent)" },
+  { key: "intoPotsMinor", label: "Into pots", colour: "var(--purpose-2)" },
   { key: "leftMinor", label: "Left in your accounts", colour: "var(--bar)" },
 ] as const;
 
 const axis = (minor: number) => `${minor < 0 ? "−" : ""}£${Math.abs(minor / 100).toLocaleString("en-GB")}`;
 
 /** Each part's place: parts above zero stack up from the line, parts below stack down from it. */
-function segments(m: SavingsMonth) {
+function segments(m: SavingsMonth, series: readonly (typeof SERIES)[number][]) {
   let up = 0;
   let down = 0;
-  return SERIES.map((s) => {
+  return series.map((s) => {
     const v = m[s.key];
     const from = v >= 0 ? up : down + v;
     if (v >= 0) up += v;
@@ -27,12 +28,14 @@ function segments(m: SavingsMonth) {
 }
 
 /**
- * What you kept each month, one bar each, split into what you invested and what was left in your accounts.
+ * What you kept each month, one bar each, split into what you invested, moved into pots and left in your accounts.
  * Above the line is money kept; below it, months where more went out than came in (or money came back out of
  * investments). The current month is striped while it runs. Hover or focus a bar for its figures.
  */
 export function KeptChart({ months }: { months: SavingsMonth[] }) {
-  const parts = months.map(segments);
+  // Pots only get a colour once you have moved money into one.
+  const series = SERIES.filter((s) => s.key !== "intoPotsMinor" || months.some((m) => m.intoPotsMinor !== 0));
+  const parts = months.map((m) => segments(m, series));
   const most = Math.max(0, ...parts.map((p) => p.reduce((s, x) => s + Math.max(0, x.value), 0)));
   const least = Math.max(0, ...parts.map((p) => -p.reduce((s, x) => s + Math.min(0, x.value), 0)));
   // One step size both ways, so bars above and below the line compare.
@@ -50,7 +53,7 @@ export function KeptChart({ months }: { months: SavingsMonth[] }) {
       <figcaption className="mb-6 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-2">
         <h2 className="text-sm font-medium">Kept each month</h2>
         <span className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted">
-          {SERIES.map((s) => (
+          {series.map((s) => (
             <span key={s.key} className="flex items-center gap-2">
               <span className="size-3 rounded-xs" style={{ background: s.colour }} aria-hidden />
               {s.label}
@@ -85,7 +88,7 @@ export function KeptChart({ months }: { months: SavingsMonth[] }) {
                 <div
                   key={m.month}
                   tabIndex={0}
-                  aria-label={`${name}: kept ${formatMoney(m.keptMinor)}, ${rateText(m.rate)} of income, invested ${formatMoney(m.investedMinor)}, left in your accounts ${formatMoney(m.leftMinor)}`}
+                  aria-label={`${name}: kept ${formatMoney(m.keptMinor)}, ${rateText(m.rate)} of income, invested ${formatMoney(m.investedMinor)}, into pots ${formatMoney(m.intoPotsMinor)}, left in your accounts ${formatMoney(m.leftMinor)}`}
                   className="group relative h-full flex-1 px-px outline-none"
                 >
                   {parts[i]!.map((p) =>
@@ -110,7 +113,8 @@ export function KeptChart({ months }: { months: SavingsMonth[] }) {
                     </span>
                     <span className="block opacity-80">{name}</span>
                     <span className="mt-1 block tabular-nums opacity-80">
-                      Invested {formatMoney(m.investedMinor)} · left {formatMoney(m.leftMinor)}
+                      Invested {formatMoney(m.investedMinor)}
+                      {m.intoPotsMinor !== 0 && ` · into pots ${formatMoney(m.intoPotsMinor)}`} · left {formatMoney(m.leftMinor)}
                     </span>
                     <span className="block tabular-nums opacity-80">
                       In {formatMoney(m.incomeMinor)} · spent {formatMoney(m.spentMinor)} · sent home {formatMoney(m.sentHomeMinor)}

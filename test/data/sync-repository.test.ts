@@ -2,7 +2,9 @@ import { randomBytes } from "node:crypto";
 import { and, eq } from "drizzle-orm";
 import { beforeEach, describe, expect, it } from "vitest";
 import type { Database } from "../../src/data/db/client";
-import { accounts, balanceSnapshots, categories, connections, syncRuns, transactions } from "../../src/data/db/schema";
+import { DrizzleDashboardRepository } from "../../src/data/dashboard";
+import { accounts, balanceSnapshots, categories, connections, potBalances, syncRuns, transactions } from "../../src/data/db/schema";
+import { DrizzlePotRepository } from "../../src/data/pots";
 import { EncryptedCredentialStore } from "../../src/data/encryption/encrypted-credential-store";
 import { DrizzleReferenceDataRepository } from "../../src/data/repositories/drizzle-reference-data-repository";
 import { DrizzleSyncRepository } from "../../src/data/sync/drizzle-sync-repository";
@@ -10,7 +12,9 @@ import {
   type ProviderAccount,
   type ProviderAdapter,
   type ProviderCredentials,
+  type ProviderPot,
   type ProviderTransaction,
+  PotsUnavailableError,
   ReauthRequiredError,
 } from "../../src/domain/ports/provider-adapter";
 import { seedReferenceData } from "../../src/domain/reference-data";
@@ -29,6 +33,13 @@ class FakeAdapter implements ProviderAdapter {
   failWith: Error | null = null;
   refreshed = 0;
   seenTokens: string[] = [];
+  pots: ProviderPot[] = [];
+  potsFail: Error | null = null;
+
+  async fetchPots() {
+    if (this.potsFail) throw this.potsFail;
+    return this.pots;
+  }
 
   async listAccounts(creds: ProviderCredentials) {
     this.seenTokens.push(creds.accessToken);
@@ -127,6 +138,48 @@ describe("syncConnection on Postgres (PGlite)", () => {
     expect(await run()).toMatchObject({ settled: 0, dropped: 1 });
     const [row] = await rows();
     expect(row!.status).toBe("reversed");
+  });
+
+  it("stores pots with a balance a day, and matches moves to them", async () => {
+    const pot = (balanceMinor: number): ProviderPot => ({
+      accountExternalId: "acc_synthetic_current",
+      externalId: "pot_synthetic_1",
+      name: "Example Pot",
+      balanceMinor,
+      goalMinor: 50000,
+      currency: "GBP",
+      closed: false,
+    });
+    adapter.pots = [pot(10000)];
+    adapter.txs = [
+      tx({ externalId: "tx_into_pot", amountMinor: -2500, description: "pot_synthetic_1", raw: { id: "tx_into_pot", metadata: { pot_id: "pot_synthetic_1" } } }),
+      tx({ externalId: "tx_other_pot", amountMinor: -100, raw: { id: "tx_other_pot", metadata: { pot_id: "pot_synthetic_unknown" } } }),
+      tx({ externalId: "tx_coffee" }),
+    ];
+    await run();
+    adapter.pots = [pot(12500)];
+    await run(); // the same day: one balance, the latest
+    expect(await db.select().from(potBalances)).toEqual([expect.objectContaining({ day: "2030-03-10", balanceMinor: 12500 })]);
+
+    const pots = new DrizzlePotRepository(db);
+    expect(await pots.pots()).toEqual([
+      expect.objectContaining({ name: "Example Pot", account: "Current", balanceMinor: 12500, goalMinor: 50000, closed: false, asOf: "2030-03-10" }),
+    ]);
+    const [stored] = await pots.pots();
+    expect(await pots.transfers("2030-01-01")).toEqual([{ potId: stored!.id, localDate: "2030-03-05", amountMinor: -2500 }]);
+    expect(await pots.historyFrom()).toBe("2030-03-05");
+    const rows = await new DrizzleDashboardRepository(db).rowsBetween("2030-03-01", "2030-03-31");
+    expect(rows.filter((r) => r.potId).map((r) => r.amountMinor)).toEqual([-2500]);
+  });
+
+  it("keeps syncing when pots can't be read, and says why until they can", async () => {
+    adapter.potsFail = new PotsUnavailableError("Example bank needs a permission for pots.");
+    adapter.txs = [tx({})];
+    expect(await run()).toMatchObject({ status: "succeeded", inserted: 1 });
+    expect(await new DrizzlePotRepository(db).unavailable()).toEqual([{ bank: "Monzo", reason: "Example bank needs a permission for pots." }]);
+    adapter.potsFail = null;
+    await run();
+    expect(await new DrizzlePotRepository(db).unavailable()).toEqual([]);
   });
 
   it("asks for reconnection when the provider says consent is gone", async () => {

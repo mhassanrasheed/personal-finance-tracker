@@ -1,5 +1,6 @@
 export {
   addMonths,
+  intoPotsOf,
   investedOf,
   loadSavings,
   monthFor,

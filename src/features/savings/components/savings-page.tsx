@@ -3,6 +3,7 @@ import { SALARY_FROM_DAY, type SavingsTotals } from "@/domain/savings";
 import { loadSavingsPage } from "../server/queries";
 import { KeptChart } from "./kept-chart";
 import { monthName, monthShortYear, rateText } from "./labels";
+import { PotsSection } from "./pots-section";
 
 const rateLine = (rate: number | null) => (rate === null ? "no income" : `${rateText(rate)} of income`);
 
@@ -22,7 +23,7 @@ export async function SavingsPage({ params }: { params: Record<string, string | 
     <>
       <PageHeader
         title="Savings"
-        description="What you keep each month: income less spending and money sent home, and how much of it you invest. Loans, moves between your own accounts and card repayments don't count."
+        description="What you keep each month: income less spending and money sent home, how much of it you invest or move into pots, and what is in your pots. Loans, moves between your own accounts and card repayments don't count."
       />
       <div className="mb-4">
         <SwitchLinks
@@ -65,7 +66,11 @@ export async function SavingsPage({ params }: { params: Record<string, string | 
                     <dt className="text-muted">Invested</dt>
                     <dd className="tabular-nums">{formatMoney(lead.investedMinor)}</dd>
                   </div>
-                  <div className="col-span-2">
+                  <div>
+                    <dt className="text-muted">Into pots</dt>
+                    <dd className="tabular-nums">{formatMoney(lead.intoPotsMinor)}</dd>
+                  </div>
+                  <div>
                     <dt className="text-muted">Left in your accounts</dt>
                     <dd className="tabular-nums">{formatMoney(lead.leftMinor)}</dd>
                   </div>
@@ -112,6 +117,7 @@ export async function SavingsPage({ params }: { params: Record<string, string | 
                       <th className="pb-2 pl-3 text-right font-medium">Sent home</th>
                       <th className="pb-2 pl-3 text-right font-medium">Kept</th>
                       <th className="pb-2 pl-3 text-right font-medium">Invested</th>
+                      <th className="pb-2 pl-3 text-right font-medium">Pots</th>
                       <th className="pb-2 pl-3 text-right font-medium">Left</th>
                       <th className="pb-2 pl-3 text-right font-medium">Rate</th>
                     </tr>
@@ -128,6 +134,7 @@ export async function SavingsPage({ params }: { params: Record<string, string | 
                         <td className="py-2 pl-3 text-right tabular-nums">{formatMoney(m.sentHomeMinor)}</td>
                         <td className={`py-2 pl-3 text-right tabular-nums ${m.keptMinor < 0 ? "text-negative" : ""}`}>{formatMoney(m.keptMinor)}</td>
                         <td className="py-2 pl-3 text-right tabular-nums">{formatMoney(m.investedMinor)}</td>
+                        <td className="py-2 pl-3 text-right tabular-nums">{formatMoney(m.intoPotsMinor)}</td>
                         <td className="py-2 pl-3 text-right tabular-nums">{formatMoney(m.leftMinor)}</td>
                         <td className="py-2 pl-3 text-right tabular-nums">{rateText(m.rate)}</td>
                       </tr>
@@ -137,6 +144,8 @@ export async function SavingsPage({ params }: { params: Record<string, string | 
               </div>
             </details>
           </Card>
+
+          <PotsSection pots={s.pots} />
         </div>
       )}
     </>

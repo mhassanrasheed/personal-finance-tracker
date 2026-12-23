@@ -45,6 +45,7 @@ export { DrizzleAiReviewRepository, DrizzleReviewRepository } from "./review";
 export { DrizzleTripRepository } from "./trips";
 export { DrizzleLemfiImportRepository, DrizzleRemittanceRepository } from "./remittances";
 export { DrizzleDashboardRepository } from "./dashboard";
+export { DrizzlePotRepository } from "./pots";
 export { DrizzleBudgetRepository } from "./budgets";
 export { DrizzleLoanRepository } from "./loans";
 export { DrizzleSplitwiseRepository } from "./splitwise";

@@ -1,11 +1,11 @@
 import { createHash } from "node:crypto";
 import { and, eq, gte, inArray, isNull, sql } from "drizzle-orm";
 import type { ConnectionStatus, Integration } from "@/domain/model/values";
-import type { ProviderAccount, ProviderBalance } from "@/domain/ports/provider-adapter";
+import type { ProviderAccount, ProviderBalance, ProviderPot } from "@/domain/ports/provider-adapter";
 import { exportsShareProviderIds, normaliseDescription } from "@/domain/importing";
 import type { ConnectionForSync, StoredPending, SyncRepository, SyncResult, SyncTransaction, SyncTrigger } from "@/domain/sync";
 import type { Database } from "../db/client";
-import { accounts, balanceSnapshots, connections, rawTransactions, syncRuns, transactions } from "../db/schema";
+import { accounts, balanceSnapshots, connections, potBalances, pots, rawTransactions, syncRuns, transactions } from "../db/schema";
 
 const sha256 = (s: string) => createHash("sha256").update(s).digest("hex");
 const CHUNK = 500;
@@ -166,6 +166,45 @@ export class DrizzleSyncRepository implements SyncRepository {
         })),
       )
       .onConflictDoNothing();
+  }
+
+  async savePots(list: { accountId: string; pot: ProviderPot }[], day: string): Promise<void> {
+    if (list.length === 0) return;
+    await this.db.transaction(async (tx) => {
+      const saved = await tx
+        .insert(pots)
+        .values(
+          list.map(({ accountId, pot: p }) => ({
+            accountId,
+            externalId: p.externalId,
+            name: p.name,
+            currency: p.currency,
+            balanceMinor: p.balanceMinor,
+            goalMinor: p.goalMinor ?? null,
+            closed: p.closed,
+          })),
+        )
+        .onConflictDoUpdate({
+          target: [pots.accountId, pots.externalId],
+          set: {
+            name: sql`excluded.name`,
+            currency: sql`excluded.currency`,
+            balanceMinor: sql`excluded.balance_minor`,
+            goalMinor: sql`excluded.goal_minor`,
+            closed: sql`excluded.closed`,
+            updatedAt: sql`now()`,
+          },
+        })
+        .returning({ id: pots.id, balanceMinor: pots.balanceMinor });
+      await tx
+        .insert(potBalances)
+        .values(saved.map((p) => ({ potId: p.id, day, balanceMinor: p.balanceMinor })))
+        .onConflictDoUpdate({ target: [potBalances.potId, potBalances.day], set: { balanceMinor: sql`excluded.balance_minor` } });
+    });
+  }
+
+  async setPotsError(connectionId: string, error: string | null): Promise<void> {
+    await this.db.update(connections).set({ potsError: error }).where(eq(connections.id, connectionId));
   }
 
   async upsertTransactions(

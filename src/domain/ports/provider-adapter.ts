@@ -61,6 +61,25 @@ export interface ProviderTransaction {
   raw: unknown;
 }
 
+/** A Monzo pot or Starling space: money set aside inside one of your accounts. */
+export interface ProviderPot {
+  /** The account it belongs to. */
+  accountExternalId: string;
+  externalId: string;
+  name: string;
+  balanceMinor: number;
+  /** The target you set, if any. */
+  goalMinor?: number;
+  currency: string;
+  /** Deleted or closed. */
+  closed: boolean;
+}
+
+/** The provider won't show pots with this token; the rest of the sync is unaffected. Safe to show. */
+export class PotsUnavailableError extends Error {
+  override name = "PotsUnavailableError";
+}
+
 export interface FetchWindow {
   /** Inclusive lower bound. Adapters re-fetch an overlap window; dedup makes that safe. */
   since: Date;
@@ -98,6 +117,8 @@ export interface ProviderAdapter {
     window: FetchWindow,
   ): Promise<ProviderTransaction[]>;
   consentStatus(creds: ProviderCredentials): Promise<ConsentInfo>;
+  /** Optional: pots or spaces in these accounts (Monzo pots, Starling spaces). */
+  fetchPots?(creds: ProviderCredentials, accountExternalIds: string[]): Promise<ProviderPot[]>;
   /** Optional: refresh short-lived tokens (Monzo). Returns new credentials to re-encrypt. */
   refresh?(creds: ProviderCredentials): Promise<ProviderCredentials>;
 }

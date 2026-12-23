@@ -3,7 +3,7 @@ import { type LedgerEntry, balanceChange, isMoneyOut } from "../loans";
 import { INCOME_LINES, incomeLineOf, loansAbroadOf, purposeOf, spendingKeyOf } from "../figures/figures";
 import { REMITTANCE_PURPOSES } from "../model/values";
 import { PURPOSE_LABELS, type Remittance, totalPaidMinor } from "../remittances/remittance";
-import { investedOf, type SavingsMonth, sentHomeOf } from "../savings/savings";
+import { intoPotsOf, investedOf, type SavingsMonth, sentHomeOf } from "../savings/savings";
 
 /** A UK tax year runs from 6 April to 5 April. A tax year is named by the year it starts in. */
 export const TAX_YEAR_START = "04-06";
@@ -150,6 +150,7 @@ export function summariseTaxYear(input: TaxYearInput, year: TaxYear, through: st
       const spent = own.reduce((s, r) => s + spendOf(r), 0);
       const home = own.reduce((s, r) => s + sentHomeOf(r), 0);
       const invested = own.reduce((s, r) => s + investedOf(r), 0);
+      const intoPots = own.reduce((s, r) => s + intoPotsOf(r), 0);
       const kept = inc - spent - home;
       return {
         month: m.key,
@@ -157,8 +158,9 @@ export function summariseTaxYear(input: TaxYearInput, year: TaxYear, through: st
         spentMinor: spent,
         sentHomeMinor: home,
         investedMinor: invested,
+        intoPotsMinor: intoPots,
         keptMinor: kept,
-        leftMinor: kept - invested,
+        leftMinor: kept - invested - intoPots,
         rate: inc > 0 ? kept / inc : null,
         finished: m.to < through,
       };
