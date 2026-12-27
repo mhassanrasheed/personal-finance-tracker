@@ -31,10 +31,9 @@ export async function resolveGroup(_prev: ResolveState, form: FormData): Promise
       kind: parseKind(form.get("kind"), form.get("currentKind")),
       remember: form.get("remember") === "on",
     });
-    // A new shop rule also re-files that shop's other automatic rows.
-    if (result.ruleSaved) await categoriseTransactions(new DrizzleCategorisationRepository(db), { redo: true });
-    revalidatePath("/review");
-    revalidatePath("/transactions");
+    // Totals go by kind, which follows the category here. A new shop rule also re-files that shop's other automatic rows.
+    await categoriseTransactions(new DrizzleCategorisationRepository(db), { redo: result.ruleSaved });
+    revalidatePath("/", "layout");
     return {
       ok: true,
       message: `${result.updated} transaction${result.updated === 1 ? "" : "s"} saved${result.ruleSaved ? ", and future ones from this shop will be filed the same way" : ""}.`,
@@ -63,7 +62,7 @@ export async function changeCategory(_prev: ChangeCategoryState, form: FormData)
       categoryId,
       remember: form.get("remember") === "on",
     });
-    if (result.ruleSaved) await categoriseTransactions(new DrizzleCategorisationRepository(db), { redo: true });
+    await categoriseTransactions(new DrizzleCategorisationRepository(db), { redo: result.ruleSaved });
     // Totals on the trips, review and transactions pages all depend on categories.
     revalidatePath("/", "layout");
     return { ok: true, message: result.ruleSaved ? "Saved, for every payment to this shop." : "Saved." };
@@ -92,8 +91,8 @@ export async function importAiReview(_prev: AiImportState, form: FormData): Prom
   const db = getDb();
   try {
     const s = await applyReviewResult(new DrizzleAiReviewRepository(db), await file.text());
-    // New shop rules also file the shop's other automatic rows.
-    if (s.rulesSaved > 0) await categoriseTransactions(new DrizzleCategorisationRepository(db), { redo: true });
+    // Kinds follow the new categories, and new shop rules also file the shop's other automatic rows.
+    await categoriseTransactions(new DrizzleCategorisationRepository(db), { redo: s.rulesSaved > 0 });
     revalidatePath("/", "layout");
     const parts = [`Filed ${s.applied} transaction${s.applied === 1 ? "" : "s"}`];
     if (s.flagged) parts.push(`${s.flagged} left here to check because the assistant wasn't sure`);

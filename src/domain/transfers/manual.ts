@@ -1,8 +1,8 @@
 import type { LinkType, TxKind } from "../model/values";
-import { type TransferLeg, typeOf } from "./match";
+import { type RejectedPair, type TransferSide, typeOf } from "./match";
 
 /** A row as the "link by hand" screen needs it. */
-export interface ManualLeg extends TransferLeg {
+export interface ManualLeg extends TransferSide {
   accountName: string;
   description: string;
   /** Already one side of a link. */
@@ -25,6 +25,17 @@ export interface LinkSummary {
   fromAccount: string;
   toAccount: string | null;
   description: string;
+  /** Null when the other side isn't tracked. */
+  toDescription: string | null;
+}
+
+/** A pair you said is not one transfer, as the Review page lists it. */
+export interface RejectedSummary extends RejectedPair {
+  localDate: string;
+  amountMinor: number;
+  currency: string;
+  fromAccount: string;
+  toAccount: string;
 }
 
 /** Port: storage for links you make by hand. Implemented in src/data/transfers. */
@@ -32,11 +43,18 @@ export interface ManualTransferRepository {
   /** Rows not replaced or reversed and not yet linked, oldest first. */
   unlinkedRows(): Promise<ManualLeg[]>;
   legs(ids: string[]): Promise<ManualLeg[]>;
-  /** Saves the link as yours and sets both rows' kind as yours; clears automatic categories. */
+  /** Saves the link as yours, sets both rows' kind as yours, clears automatic categories and forgets a rejection. */
   saveManualLink(link: ManualLink): Promise<void>;
   recentManualLinks(limit: number): Promise<LinkSummary[]>;
   /** Removes one of your links. Returns false if it wasn't there or wasn't made by you. */
   removeManualLink(linkId: string): Promise<boolean>;
+  /** Pairs made automatically, least certain first. */
+  autoLinks(limit: number): Promise<LinkSummary[]>;
+  /** Pairs you said are not one transfer, latest first. */
+  rejectedLinks(limit: number): Promise<RejectedSummary[]>;
+  rejectedPairs(): Promise<RejectedPair[]>;
+  /** Remembers that two rows are not one transfer. Saying it twice is fine. */
+  saveRejection(pair: RejectedPair): Promise<void>;
 }
 
 export class TransferLinkError extends Error {
@@ -59,7 +77,9 @@ export interface UnmatchedTransfer {
 
 /** Transfers with no other side yet, newest first, each with likely partners. */
 export async function listUnmatchedTransfers(repo: ManualTransferRepository): Promise<UnmatchedTransfer[]> {
-  const rows = (await repo.unlinkedRows()).filter((r) => !r.linked);
+  const [unlinked, rejected] = await Promise.all([repo.unlinkedRows(), repo.rejectedPairs()]);
+  const rows = unlinked.filter((r) => !r.linked);
+  const said = new Set(rejected.flatMap((r) => [`${r.outId}:${r.inId}`, `${r.inId}:${r.outId}`]));
   const byAmount = new Map<string, ManualLeg[]>();
   for (const r of rows) {
     const key = `${r.currency}:${r.amountMinor}`;
@@ -70,15 +90,15 @@ export async function listUnmatchedTransfers(repo: ManualTransferRepository): Pr
     .map((row) => ({
       row,
       suggestions: (byAmount.get(`${row.currency}:${-row.amountMinor}`) ?? [])
-        .filter((o) => o.accountId !== row.accountId && Math.abs(day(o.localDate) - day(row.localDate)) <= SUGGEST_DAYS)
+        .filter((o) => o.accountId !== row.accountId && !said.has(`${row.id}:${o.id}`) && Math.abs(day(o.localDate) - day(row.localDate)) <= SUGGEST_DAYS)
         .sort((a, b) => Math.abs(day(a.localDate) - day(row.localDate)) - Math.abs(day(b.localDate) - day(row.localDate)) || a.id.localeCompare(b.id))
         .slice(0, MAX_SUGGESTIONS),
     }))
     .sort((a, b) => b.row.localDate.localeCompare(a.row.localDate) || a.row.id.localeCompare(b.row.id));
 }
 
-/** Links two rows as the two sides of one transfer. */
-export async function linkByHand(repo: ManualTransferRepository, aId: string, bId: string): Promise<ManualLink> {
+/** Checks two rows could be one transfer, and says which side is which. */
+async function twoSides(repo: Pick<ManualTransferRepository, "legs">, aId: string, bId: string): Promise<{ out: ManualLeg; inn: ManualLeg }> {
   if (aId === bId) throw new TransferLinkError("Pick two different transactions.");
   const legs = await repo.legs([aId, bId]);
   const a = legs.find((l) => l.id === aId);
@@ -89,11 +109,22 @@ export async function linkByHand(repo: ManualTransferRepository, aId: string, bI
   if (a.currency !== b.currency || a.amountMinor !== -b.amountMinor || a.amountMinor === 0) {
     throw new TransferLinkError("The two sides must be the same amount, one out and one in.");
   }
-  const [out, inn] = a.amountMinor < 0 ? [a, b] : [b, a];
+  return a.amountMinor < 0 ? { out: a, inn: b } : { out: b, inn: a };
+}
+
+/** Links two rows as the two sides of one transfer. */
+export async function linkByHand(repo: ManualTransferRepository, aId: string, bId: string): Promise<ManualLink> {
+  const { out, inn } = await twoSides(repo, aId, bId);
   const { linkType, kind } = typeOf(inn);
   const link: ManualLink = { outId: out.id, inId: inn.id, linkType, kind };
   await repo.saveManualLink(link);
   return link;
+}
+
+/** Says two rows are not one transfer, so the app neither pairs nor suggests them again. */
+export async function rejectPair(repo: Pick<ManualTransferRepository, "legs" | "saveRejection">, aId: string, bId: string): Promise<void> {
+  const { out, inn } = await twoSides(repo, aId, bId);
+  await repo.saveRejection({ outId: out.id, inId: inn.id });
 }
 
 const ONE_SIDED: Record<string, LinkType> = {

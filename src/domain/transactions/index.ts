@@ -1,4 +1,5 @@
 export * from "./kinds";
+export { type FiledRow, kindFromCategory } from "./kind-from-category";
 export {
   type AccountOption,
   type CategoryFilterOption,

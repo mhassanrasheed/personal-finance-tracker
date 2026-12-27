@@ -1,5 +1,6 @@
-export { linkTransfers, type TransferRepository, unpairRemittanceFunding } from "./link-transfers";
-export { MAX_DAYS_APART, matchTransfers, MIN_CONFIDENCE, type TransferLeg, type TransferPair } from "./match";
+export { type KnownNames, learnOwnWords } from "./evidence";
+export { linkTransfers, type TransferRepository, undoAutoPair, unpairRemittanceFunding } from "./link-transfers";
+export { MAX_DAYS_APART, matchTransfers, MIN_CONFIDENCE, type RejectedPair, type TransferLeg, type TransferPair, type TransferSide } from "./match";
 export {
   type LinkSummary,
   linkByHand,
@@ -9,8 +10,11 @@ export {
   type ManualTransferRepository,
   markOtherSideUntracked,
   MAX_SUGGESTIONS,
+  type RejectedSummary,
+  rejectPair,
   SUGGEST_DAYS,
   TRANSFER_KINDS,
   TransferLinkError,
   type UnmatchedTransfer,
 } from "./manual";
+export { loadSuggestedTransfers, type SuggestedTransfer, suggestTransfers } from "./suggest";

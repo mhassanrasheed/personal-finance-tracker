@@ -2,9 +2,10 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { DrizzleLoanRepository, DrizzleSplitwiseRepository, getDb } from "@/data";
+import { DrizzleCategorisationRepository, DrizzleLoanRepository, DrizzleReviewRepository, DrizzleSettleUpRepository, DrizzleSplitwiseRepository, getDb } from "@/data";
+import { categoriseTransactions } from "@/domain/categorisation";
 import { MAX_IMPORT_BYTES, todayUk } from "@/domain/importing";
-import { addEntry, LoanInputError, type LoanRepository, mergePeople, parseLoanInput, parsePersonName, renamePerson, separateName, updateEntry } from "@/domain/loans";
+import { addEntry, confirmLoanPayment, isLoanType, keepAsFiled, LoanInputError, type LoanRepository, mergePeople, parseLoanInput, parsePersonName, renamePerson, separateName, updateEntry } from "@/domain/loans";
 import { importSplitwise, parseSplitwiseExport, SplitwiseFileError } from "@/domain/splitwise";
 import { requireSession } from "@/features/auth";
 
@@ -16,12 +17,19 @@ const text = (form: FormData, key: string) => {
   return typeof v === "string" ? v : "";
 };
 
-/** Runs one change. `work` returns what to say; input mistakes come back as their own message. */
-async function change(work: (repo: LoanRepository) => Promise<string>): Promise<LoanFormState> {
+/** New settle-ups or names can say what a payment was, or that an earlier match no longer holds: file again. */
+const refile = () => categoriseTransactions(new DrizzleCategorisationRepository(getDb()), { redo: true });
+
+/**
+ * Runs one change. `work` returns what to say; input mistakes come back as their own message.
+ * Pass `names` when it changes who a name belongs to.
+ */
+async function change(work: (repo: LoanRepository) => Promise<string>, { names = false } = {}): Promise<LoanFormState> {
   await requireSession();
   try {
     const message = await work(new DrizzleLoanRepository(getDb()));
-    revalidatePath("/loans", "layout");
+    if (names) await refile();
+    revalidatePath("/", "layout");
     return { ok: true, message };
   } catch (e) {
     if (e instanceof LoanInputError) return { ok: false, error: e.message };
@@ -70,7 +78,7 @@ export async function renameLoanPerson(_prev: LoanFormState, form: FormData): Pr
   const state = await change(async (repo) => {
     savedId = await renamePerson(repo, id, parsePersonName(form.get("name")));
     return "Saved.";
-  });
+  }, { names: true });
   if (savedId !== id) redirect(`/loans/${savedId}`);
   return state;
 }
@@ -80,7 +88,7 @@ export async function mergeLoanPeople(_prev: LoanFormState, form: FormData): Pro
   const state = await change(async (repo) => {
     target = await mergePeople(repo, text(form, "id"), text(form, "into"));
     return "Merged.";
-  });
+  }, { names: true });
   if (state?.ok) redirect(`/loans/${target}`);
   return state;
 }
@@ -89,7 +97,7 @@ export async function separateLoanName(_prev: LoanFormState, form: FormData): Pr
   return change(async (repo) => {
     await separateName(repo, text(form, "id"), text(form, "key"));
     return "Separated.";
-  });
+  }, { names: true });
 }
 
 /** Reads a Splitwise export into the ledger. Says how many entries changed, never what they were. */
@@ -101,7 +109,8 @@ export async function importSplitwiseFile(_prev: LoanFormState, form: FormData):
   if (file.size > MAX_IMPORT_BYTES) return { ok: false, error: "That file is over 5 MB." };
   try {
     const r = await importSplitwise(new DrizzleSplitwiseRepository(getDb()), parseSplitwiseExport(await file.text()));
-    revalidatePath("/loans", "layout");
+    await refile();
+    revalidatePath("/", "layout");
     const parts = [`${r.added} added`, r.updated && `${r.updated} changed`, r.removed && `${r.removed} removed`, r.unchanged && `${r.unchanged} already here`, r.unreadable && `${r.unreadable} couldn't be read`];
     return { ok: true, message: `Imported: ${parts.filter(Boolean).join(", ")}.` };
   } catch (e) {
@@ -109,4 +118,27 @@ export async function importSplitwiseFile(_prev: LoanFormState, form: FormData):
     console.error("Splitwise import failed:", e instanceof Error ? e.name : "unknown error");
     return { ok: false, error: "The import failed. Nothing was saved. Please try again." };
   }
+}
+
+/** Files a suggested payment as a loan or repayment with someone. */
+export async function confirmSuggestion(_prev: LoanFormState, form: FormData): Promise<LoanFormState> {
+  const paymentId = text(form, "payment");
+  const type = text(form, "type");
+  return change(async (loans) => {
+    if (!UUID.test(paymentId) || !isLoanType(type)) throw new LoanInputError("That payment no longer exists.");
+    const db = getDb();
+    await confirmLoanPayment({ loans, settleUps: new DrizzleSettleUpRepository(db), review: new DrizzleReviewRepository(db) }, { paymentId, personId: text(form, "person"), type });
+    return "Saved.";
+  }, { names: true });
+}
+
+/** Says a suggested payment is filed right already. */
+export async function dismissSuggestion(_prev: LoanFormState, form: FormData): Promise<LoanFormState> {
+  const paymentId = text(form, "payment");
+  return change(async () => {
+    if (!UUID.test(paymentId)) throw new LoanInputError("That payment no longer exists.");
+    const db = getDb();
+    await keepAsFiled({ settleUps: new DrizzleSettleUpRepository(db), review: new DrizzleReviewRepository(db) }, paymentId);
+    return "Saved.";
+  });
 }

@@ -473,6 +473,21 @@ export const transactionLinks = pgTable(
   ],
 );
 
+/** Two rows you said are not one transfer, so they are never paired or suggested again. */
+export const transferRejections = pgTable(
+  "transfer_rejections",
+  {
+    fromTransactionId: uuid("from_transaction_id")
+      .notNull()
+      .references(() => transactions.id, { onDelete: "cascade" }),
+    toTransactionId: uuid("to_transaction_id")
+      .notNull()
+      .references(() => transactions.id, { onDelete: "cascade" }),
+    ...timestamps,
+  },
+  (t) => [primaryKey({ columns: [t.fromTransactionId, t.toTransactionId] })],
+);
+
 // ---------------------------------------------------------------------------
 // Remittances (LemFi)
 // ---------------------------------------------------------------------------

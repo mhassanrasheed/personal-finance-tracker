@@ -7,6 +7,8 @@ import {
   type ManualLink,
   type ManualTransferRepository,
   markOtherSideUntracked,
+  rejectPair,
+  type RejectedPair,
   TransferLinkError,
 } from "../../src/domain/transfers";
 
@@ -44,6 +46,19 @@ class FakeRepo implements ManualTransferRepository {
   async recentManualLinks(): Promise<LinkSummary[]> {
     return [];
   }
+  async autoLinks(): Promise<LinkSummary[]> {
+    return [];
+  }
+  async rejectedLinks() {
+    return [];
+  }
+  rejected: RejectedPair[] = [];
+  async rejectedPairs() {
+    return this.rejected;
+  }
+  async saveRejection(p: RejectedPair) {
+    this.rejected.push(p);
+  }
   async removeManualLink() {
     return true;
   }
@@ -61,6 +76,18 @@ describe("listUnmatchedTransfers", () => {
     const list = await listUnmatchedTransfers(new FakeRepo([out, near, far, tooFar, sameAccount, otherAmount, purchase]));
     expect(list.map((u) => u.row.id)).toEqual([out.id]);
     expect(list[0]!.suggestions.map((s) => s.id)).toEqual([near.id, far.id]);
+  });
+});
+
+describe("rejectPair", () => {
+  it("remembers out and in, whichever way round, and stops suggesting them", async () => {
+    const out = leg();
+    const inn = leg({ accountId: "amex", amountMinor: 10000, kind: "other" });
+    const repo = new FakeRepo([out, inn]);
+    await rejectPair(repo, inn.id, out.id);
+    expect(repo.rejected).toEqual([{ outId: out.id, inId: inn.id }]);
+    expect((await listUnmatchedTransfers(repo))[0]!.suggestions).toEqual([]);
+    await expect(rejectPair(repo, out.id, "missing")).rejects.toThrow(TransferLinkError);
   });
 });
 

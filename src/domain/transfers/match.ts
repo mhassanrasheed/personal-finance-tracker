@@ -1,7 +1,8 @@
 import type { AccountType, LinkType, TxKind } from "../model/values";
+import { evidenceReader, filedElsewhere, type KnownNames, pairIsBelievable } from "./evidence";
 
-/** One side of a possible transfer: what the matcher needs, nothing more. */
-export interface TransferLeg {
+/** One side of a transfer. */
+export interface TransferSide {
   id: string;
   accountId: string;
   accountType: AccountType;
@@ -11,6 +12,27 @@ export interface TransferLeg {
   /** "YYYY-MM-DD" (UK day). */
   localDate: string;
   kind: TxKind;
+}
+
+/** One side of a possible transfer: what the matcher needs, nothing more. */
+export interface TransferLeg extends TransferSide {
+  description: string;
+  counterparty: string | null;
+  /** Top-level category you chose for it. */
+  filedByHandAs: string | null;
+  /** Top-level category this payee's payments go under, by your shop rule or an AI review answer. */
+  usuallyFiledAs: string | null;
+}
+
+/** An out and an in that you said are not one transfer. */
+export interface RejectedPair {
+  outId: string;
+  inId: string;
+}
+
+export interface MatchContext {
+  names?: KnownNames;
+  rejected?: readonly RejectedPair[];
 }
 
 export interface TransferPair {
@@ -36,7 +58,7 @@ const TRANSFER_HINT = new Set<TxKind>(["internal_transfer", "card_repayment", "f
 const DAY_MS = 86_400_000;
 const daysApart = (a: string, b: string) => Math.abs(Date.parse(`${a}T00:00:00Z`) - Date.parse(`${b}T00:00:00Z`)) / DAY_MS;
 
-function score(out: TransferLeg, inn: TransferLeg): number {
+function score(out: TransferSide, inn: TransferSide): number {
   const gap = daysApart(out.localDate, inn.localDate);
   let s = gap === 0 ? 0.85 : gap <= 1 ? 0.8 : gap <= 2 ? 0.7 : 0.6;
   if (TRANSFER_HINT.has(out.kind)) s += 0.1;
@@ -45,43 +67,59 @@ function score(out: TransferLeg, inn: TransferLeg): number {
 }
 
 /** What the pair is, decided by where the money went. */
-export function typeOf(inn: Pick<TransferLeg, "accountType" | "isLiability">): { linkType: LinkType; kind: TxKind } {
+export function typeOf(inn: Pick<TransferSide, "accountType" | "isLiability">): { linkType: LinkType; kind: TxKind } {
   if (inn.accountType === "flex") return { linkType: "flex_repayment", kind: "flex_repayment" };
   if (inn.isLiability || inn.accountType === "credit_card") return { linkType: "card_repayment", kind: "card_repayment" };
   if (inn.accountType === "pot" || inn.accountType === "savings") return { linkType: "savings_transfer", kind: "savings_transfer" };
   return { linkType: "internal_transfer", kind: "internal_transfer" };
 }
 
-/**
- * Pairs money leaving one of your accounts with the same amount arriving in another within a few days.
- * Best-scoring pairs are taken first and each row is used once. When two candidates tie for the same
- * row, neither is taken: a wrong link is worse than none.
- */
-export function matchTransfers(legs: TransferLeg[]): TransferPair[] {
-  const outs = legs.filter((l) => l.amountMinor < 0 && OUT_KINDS.has(l.kind));
+export interface Option {
+  out: TransferLeg;
+  inn: TransferLeg;
+  score: number;
+  /** Something besides the amount and date says it was a move between your accounts. */
+  believable: boolean;
+}
+
+/** Every out and in that fit on amount and date, best first. Leaves out what you filed or said otherwise. */
+export function transferOptions(legs: readonly TransferLeg[], { names = { own: [], people: [] }, rejected = [] }: MatchContext = {}): Option[] {
+  const evidence = evidenceReader(names);
+  const said = new Set(rejected.map((r) => `${r.outId}:${r.inId}`));
+  const free = legs.filter((l) => !filedElsewhere(l));
   const ins = new Map<string, TransferLeg[]>();
-  for (const l of legs) {
+  for (const l of free) {
     if (l.amountMinor <= 0 || !IN_KINDS.has(l.kind)) continue;
     const key = `${l.currency}:${l.amountMinor}`;
     ins.set(key, [...(ins.get(key) ?? []), l]);
   }
 
-  const options: { out: TransferLeg; inn: TransferLeg; s: number }[] = [];
-  for (const out of outs) {
+  const options: Option[] = [];
+  for (const out of free) {
+    if (out.amountMinor >= 0 || !OUT_KINDS.has(out.kind)) continue;
     for (const inn of ins.get(`${out.currency}:${-out.amountMinor}`) ?? []) {
-      if (inn.accountId === out.accountId || daysApart(out.localDate, inn.localDate) > MAX_DAYS_APART) continue;
+      if (inn.accountId === out.accountId || daysApart(out.localDate, inn.localDate) > MAX_DAYS_APART || said.has(`${out.id}:${inn.id}`)) continue;
       const s = score(out, inn);
-      if (s >= MIN_CONFIDENCE) options.push({ out, inn, s });
+      if (s >= MIN_CONFIDENCE) options.push({ out, inn, score: s, believable: pairIsBelievable(evidence(out), evidence(inn)) });
     }
   }
   // Highest score first; then the closest dates; ids keep the order stable.
-  options.sort(
+  return options.sort(
     (a, b) =>
-      b.s - a.s ||
+      b.score - a.score ||
       daysApart(a.out.localDate, a.inn.localDate) - daysApart(b.out.localDate, b.inn.localDate) ||
       a.out.id.localeCompare(b.out.id) ||
       a.inn.id.localeCompare(b.inn.id),
   );
+}
+
+/**
+ * Pairs money leaving one of your accounts with the same amount arriving in another within a few days, when
+ * something says it was a move between them (see evidence.ts). Best-scoring pairs are taken first and each row
+ * is used once. When two candidates tie for the same row, neither is taken: a wrong link is worse than none.
+ */
+export function matchTransfers(legs: readonly TransferLeg[], context: MatchContext = {}): TransferPair[] {
+  const options = transferOptions(legs, context).filter((o) => o.believable);
 
   const used = new Set<string>();
   const pairs: TransferPair[] = [];
@@ -90,7 +128,7 @@ export function matchTransfers(legs: TransferLeg[]): TransferPair[] {
     const rival = options.find(
       (p, j) =>
         j !== i &&
-        p.s === o.s &&
+        p.score === o.score &&
         daysApart(p.out.localDate, p.inn.localDate) === daysApart(o.out.localDate, o.inn.localDate) &&
         !used.has(p.out.id) &&
         !used.has(p.inn.id) &&
@@ -102,7 +140,7 @@ export function matchTransfers(legs: TransferLeg[]): TransferPair[] {
       continue;
     }
     used.add(o.out.id).add(o.inn.id);
-    pairs.push({ outId: o.out.id, inId: o.inn.id, confidence: o.s, ...typeOf(o.inn) });
+    pairs.push({ outId: o.out.id, inId: o.inn.id, confidence: o.score, ...typeOf(o.inn) });
   }
   return pairs;
 }

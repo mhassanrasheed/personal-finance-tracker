@@ -60,6 +60,12 @@ function ownerOf(people: readonly SavedPerson[], claimed: readonly ClaimedName[]
   return (key) => owners.get(key);
 }
 
+/** The address of the person a name on a payment belongs to, stored or not. */
+export function personIdOf(people: readonly SavedPerson[], claimed: readonly ClaimedName[]): (name: string) => string {
+  const owner = ownerOf(people, claimed);
+  return (name) => owner(nameKey(name)) ?? autoPersonId(nameKey(name));
+}
+
 const byCurrency = (a: string, b: string) => Number(b === HOME_CURRENCY) - Number(a === HOME_CURRENCY) || a.localeCompare(b);
 
 function balanceOf(currency: string, entries: readonly MatchedEntry[]): PersonBalance {
@@ -105,11 +111,10 @@ function toPerson(id: string, saved: SavedPerson | undefined, all: LoanEntry[]):
 
 /** Puts every loan entry under its person, with a running balance. Latest entry first. */
 export function buildLedger(entries: readonly LoanEntry[], people: readonly SavedPerson[], claimed: readonly ClaimedName[]): LoanPerson[] {
-  const owner = ownerOf(people, claimed);
+  const idOf = personIdOf(people, claimed);
   const groups = new Map<string, LoanEntry[]>();
   for (const e of dropTransferPayments(entries)) {
-    const key = nameKey(e.name ?? "");
-    const id = e.personId ?? owner(key) ?? autoPersonId(key);
+    const id = e.personId ?? idOf(e.name ?? "");
     groups.set(id, [...(groups.get(id) ?? []), e]);
   }
   const saved = new Map(people.map((p) => [p.id, p]));

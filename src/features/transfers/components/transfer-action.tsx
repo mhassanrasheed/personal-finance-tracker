@@ -2,9 +2,9 @@
 
 import { useActionState } from "react";
 import { Button } from "@/components/ui";
-import { linkPair, markUntracked, type TransferActionState, unlink } from "../server/actions";
+import { linkPair, markUntracked, notATransfer, type TransferActionState, undoAuto, unlink } from "../server/actions";
 
-const ACTIONS = { link: linkPair, untracked: markUntracked, unlink };
+const ACTIONS = { link: linkPair, untracked: markUntracked, unlink, undoAuto, notATransfer };
 
 /** One small button that runs a transfer action and shows its result inline. */
 export function TransferAction({

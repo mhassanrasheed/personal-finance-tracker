@@ -1,6 +1,7 @@
 import { cardClass, EmptyState, PageHeader } from "@/components/ui";
 import { MAX_ROWS_PER_FILE } from "@/domain/categorisation";
-import { UnmatchedTransfers } from "@/features/transfers";
+import { PossibleRepayments } from "@/features/loans";
+import { TransfersToCheck } from "@/features/transfers";
 import { loadReview } from "../server/queries";
 import { AiReviewPanel } from "./ai-review-panel";
 import { ReviewGroupRow } from "./review-group-row";
@@ -10,7 +11,7 @@ const GROUPS_SHOWN = 50;
 
 const n = (count: number, one: string) => `${count.toLocaleString("en-GB")} ${one}${count === 1 ? "" : "s"}`;
 
-/** Review: first what needs a category, then the ways to do many at once, then transfers to link. */
+/** Review: first what needs a category, then the ways to do many at once, then repayments and transfers to confirm. */
 export async function ReviewPage() {
   const { groups, total, categories } = await loadReview();
   const shown = groups.slice(0, GROUPS_SHOWN);
@@ -42,7 +43,8 @@ export async function ReviewPage() {
             <AiReviewPanel perFile={MAX_ROWS_PER_FILE} total={total} />
           </>
         )}
-        <UnmatchedTransfers />
+        <PossibleRepayments />
+        <TransfersToCheck />
       </div>
     </>
   );

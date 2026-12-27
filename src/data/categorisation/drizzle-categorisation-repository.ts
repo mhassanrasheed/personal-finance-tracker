@@ -1,11 +1,29 @@
-import { and, asc, eq, gt, inArray, isNotNull, isNull, ne, or, sql } from "drizzle-orm";
-import type { CategorisationRepository, CategoriseCandidate, CategoryRule } from "@/domain/categorisation";
+import { and, asc, eq, gt, inArray, isNotNull, isNull, ne, notExists, or, sql } from "drizzle-orm";
+import type { CategorisationRepository, CategoriseCandidate, CategoryRule, UnsettledRow } from "@/domain/categorisation";
 import type { CategorySource, TxKind } from "@/domain/model/values";
+import type { SettleUpMatch } from "@/domain/loans";
 import type { Database } from "../db/client";
-import { categories, categoryRules, merchants, transactions } from "../db/schema";
+import { categories, categoryRules, merchants, transactionLinks, transactions } from "../db/schema";
+import { DrizzleSettleUpRepository } from "../loans";
 
 export class DrizzleCategorisationRepository implements CategorisationRepository {
-  constructor(private readonly db: Database) {}
+  private readonly settleUps: DrizzleSettleUpRepository;
+
+  constructor(private readonly db: Database) {
+    this.settleUps = new DrizzleSettleUpRepository(db);
+  }
+
+  loanRecords() {
+    return this.settleUps.loanRecords();
+  }
+
+  openPayments() {
+    return this.settleUps.openPayments();
+  }
+
+  fileAsLoans(matches: SettleUpMatch[]): Promise<void> {
+    return this.settleUps.fileAsLoans(matches);
+  }
 
   async listCandidates(opts: { redo: boolean; limit: number; afterId?: string }): Promise<CategoriseCandidate[]> {
     const rows = await this.db
@@ -32,7 +50,8 @@ export class DrizzleCategorisationRepository implements CategorisationRepository
       )
       .orderBy(asc(transactions.id))
       .limit(opts.limit);
-    return rows.map(({ kindSource, ...r }) => ({ ...r, kindSetByHand: kindSource === "user" }));
+    // A kind worked out from the old category says nothing about the new one.
+    return rows.map(({ kindSource, kind, ...r }) => ({ ...r, kind: kindSource === "default" ? "other" : kind, kindSetByHand: kindSource === "user" }));
   }
 
   async enabledRules(): Promise<CategoryRule[]> {
@@ -125,6 +144,48 @@ export class DrizzleCategorisationRepository implements CategorisationRepository
             .set({ kind: u.kind, kindSource: "rule" })
             .where(and(eq(transactions.id, u.id), ne(transactions.kindSource, "user")));
         }
+      }
+    });
+  }
+
+  unsettledKinds(): Promise<UnsettledRow[]> {
+    return this.db
+      .select({
+        id: transactions.id,
+        kind: transactions.kind,
+        amountMinor: transactions.amountMinor,
+        categorySlug: categories.slug,
+        categoryIsSpending: categories.isSpending,
+        categorySource: transactions.categorySource,
+        needsReview: transactions.needsReview,
+      })
+      .from(transactions)
+      .innerJoin(categories, eq(categories.id, transactions.categoryId))
+      .leftJoin(categoryRules, eq(categoryRules.id, transactions.categoryRuleId))
+      .where(
+        and(
+          ne(transactions.kindSource, "user"),
+          or(eq(transactions.kind, "other"), eq(transactions.kindSource, "default")),
+          // You told this shop's rule that its payments are unsorted.
+          or(isNull(categoryRules.setKind), ne(categoryRules.setKind, "other")),
+          notExists(
+            this.db
+              .select({ one: sql`1` })
+              .from(transactionLinks)
+              .where(or(eq(transactionLinks.fromTransactionId, transactions.id), eq(transactionLinks.toTransactionId, transactions.id))),
+          ),
+        ),
+      );
+  }
+
+  async saveSettledKinds(updates: { id: string; kind: TxKind }[]): Promise<void> {
+    await this.db.transaction(async (tx) => {
+      for (const u of updates) {
+        await tx
+          .update(transactions)
+          // "default" with a kind other than "other" means the kind came from the category.
+          .set({ kind: u.kind, kindSource: "default", updatedAt: new Date() })
+          .where(and(eq(transactions.id, u.id), ne(transactions.kindSource, "user")));
       }
     });
   }

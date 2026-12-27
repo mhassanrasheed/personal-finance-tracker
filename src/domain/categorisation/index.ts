@@ -8,6 +8,7 @@ export {
   categoriseTransactions,
   MERCHANT_MIN_USES,
 } from "./categorise-transactions";
+export { type KindSettlingRepository, settleKinds, type UnsettledRow } from "./settle-kinds";
 export { merchantKey } from "./merchant-key";
 export {
   AI_RULE_PRIORITY,

@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { linkTransfers, matchTransfers, type TransferLeg, type TransferRepository, unpairRemittanceFunding } from "../../src/domain/transfers";
+import { type KnownNames, learnOwnWords, linkTransfers, matchTransfers, suggestTransfers, type TransferLeg, type TransferRepository, undoAutoPair, unpairRemittanceFunding } from "../../src/domain/transfers";
 
 let n = 0;
 function leg(p: Partial<TransferLeg> & Pick<TransferLeg, "accountId" | "amountMinor" | "localDate">): TransferLeg {
   n += 1;
-  return { id: `t${String(n).padStart(3, "0")}`, accountType: "current", isLiability: false, currency: "GBP", kind: "other", ...p };
+  return { id: `t${String(n).padStart(3, "0")}`, accountType: "current", isLiability: false, currency: "GBP", kind: "other", description: "EXAMPLE", counterparty: null, filedByHandAs: null, usuallyFiledAs: null, ...p };
 }
 
 describe("matchTransfers", () => {
@@ -81,6 +81,78 @@ describe("matchTransfers", () => {
   });
 });
 
+describe("evidence that a payment stayed between your accounts", () => {
+  // You are Robin Sample here; Alex Example is a friend from Loans.
+  const names: KnownNames = { own: ["ROBIN SAMPLE", "Robin Sample", "R Sample", "Monzo Bank"], people: ["Alex Example", "Monzo"] };
+  const D = "2030-01-01";
+  const out = (p: Partial<TransferLeg> = {}) => leg({ accountId: "monzo", amountMinor: -5000, localDate: D, kind: "bank_transfer_out", ...p });
+  const inn = (p: Partial<TransferLeg> = {}) => leg({ accountId: "barclays", amountMinor: 5000, localDate: D, kind: "income", ...p });
+  const links = (a: TransferLeg, b: TransferLeg, n = names) => matchTransfers([a, b], { names: n }).length === 1;
+
+  it("never pairs two payments when neither says it was yours, but suggests them", () => {
+    const [a, b] = [out({ description: "Sam Other", counterparty: "Sam Other" }), inn({ localDate: "2030-01-03", description: "COUNTER CREDIT" })];
+    for (const n of [names, { own: [], people: [] }]) {
+      expect(links(a, b, n)).toBe(false);
+      expect(suggestTransfers([a, b], { names: n })).toMatchObject([{ outId: a.id, inId: b.id }]);
+    }
+    expect(suggestTransfers([a, b], { names, rejected: [{ outId: a.id, inId: b.id }] })).toEqual([]);
+  });
+
+  it("pairs on your own name, a Flex account, or a category you chose", () => {
+    expect(links(out({ counterparty: "Robin Sample" }), inn())).toBe(true);
+    expect(links(out(), inn({ description: "MR ROBIN A SAMPLE FT" }))).toBe(true);
+    expect(links(out({ counterparty: "Jo Sample" }), inn())).toBe(false);
+    expect(links(out({ accountType: "flex", kind: "other" }), inn({ kind: "other" }))).toBe(true);
+    expect(links(out({ filedByHandAs: "transfers" }), inn())).toBe(true);
+  });
+
+  it("doesn't trust one side when the other names a person or shop", () => {
+    const mine = inn({ kind: "internal_transfer" });
+    expect(links(out(), mine)).toBe(true);
+    expect(links(out({ counterparty: "Alex Example" }), mine)).toBe(false);
+    expect(links(out({ description: "ALEX EXAMPLE REF 12" }), mine)).toBe(false);
+    expect(links(out({ counterparty: "Sam Other" }), mine)).toBe(false);
+    // Without your name learned, an unknown payee might be you.
+    expect(links(out({ counterparty: "Sam Other" }), mine, { own: [], people: [] })).toBe(true);
+    expect(links(out({ description: "TRADING 212" }), mine)).toBe(false);
+    expect(links(out({ description: "TESCO STORES 123" }), mine)).toBe(false);
+    expect(links(out({ usuallyFiledAs: "housing" }), mine)).toBe(false);
+    expect(links(out({ usuallyFiledAs: "transfers" }), mine)).toBe(true);
+    // Evidence on both sides wins.
+    expect(links(out({ kind: "internal_transfer", usuallyFiledAs: "housing" }), mine)).toBe(true);
+    // A bank isn't a person, even when a loan was filed under its name.
+    expect(links(out({ counterparty: "Monzo", kind: "internal_transfer" }), inn())).toBe(true);
+  });
+
+  it("never pairs against a category you chose, nor a pair you undid", () => {
+    const mine = inn({ kind: "internal_transfer" });
+    const rent = out({ kind: "internal_transfer", filedByHandAs: "housing" });
+    expect(links(rent, mine)).toBe(false);
+    expect(suggestTransfers([rent, mine], { names })).toEqual([]);
+    const a = out({ kind: "internal_transfer" });
+    expect(matchTransfers([a, mine], { names, rejected: [{ outId: a.id, inId: mine.id }] })).toEqual([]);
+  });
+
+  it("an unlikely partner doesn't get in the way of the real one", () => {
+    const a = out({ kind: "internal_transfer" });
+    const real = inn({ kind: "other" });
+    const friend = inn({ accountId: "starling", counterparty: "Alex Example" });
+    expect(matchTransfers([a, real, friend], { names }).map((p) => p.inId)).toEqual([real.id]);
+  });
+
+  it("learns your name only from names that come up often", () => {
+    expect([...learnOwnWords(names.own)].sort()).toEqual(["robin", "sample"]);
+    expect(learnOwnWords(["Alex Example", ...Array(20).fill("Robin Sample")]).has("example")).toBe(false);
+    expect(learnOwnWords(["Robin Sample"]).size).toBe(0);
+  });
+});
+
+describe("undoAutoPair", () => {
+  it("says so when the pair is gone", async () => {
+    await expect(undoAutoPair({ undoAutoPair: async () => false }, "x")).rejects.toThrow(/no longer/);
+  });
+});
+
 describe("linkTransfers", () => {
   it("saves what it matched", async () => {
     const saved: unknown[] = [];
@@ -89,8 +161,11 @@ describe("linkTransfers", () => {
         leg({ accountId: "a", amountMinor: -700, localDate: "2030-01-01", kind: "internal_transfer" }),
         leg({ accountId: "b", amountMinor: 700, localDate: "2030-01-01", kind: "internal_transfer" }),
       ],
+      knownNames: async () => ({ own: [], people: [] }),
+      rejectedPairs: async () => [],
       saveLinks: async (p) => void saved.push(...p),
       unpairRemittanceFunding: async () => 2,
+      undoAutoPair: async () => true,
     };
     expect(await linkTransfers(repo)).toEqual({ linked: 1 });
     expect(saved).toHaveLength(1);

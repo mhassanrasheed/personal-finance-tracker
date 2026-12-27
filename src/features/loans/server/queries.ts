@@ -1,6 +1,6 @@
 import "server-only";
-import { DrizzleLoanRepository, getDb } from "@/data";
-import { findPerson, loadLedger, summariseLoans } from "@/domain/loans";
+import { DrizzleLoanRepository, DrizzleSettleUpRepository, getDb } from "@/data";
+import { findPerson, loadLedger, loadLoanSuggestions, summariseLoans } from "@/domain/loans";
 import { requireSession } from "@/features/auth";
 
 export async function loadLoans() {
@@ -20,4 +20,10 @@ export async function loadLoanPerson(id: string) {
     .map((p) => ({ id: p.id, name: p.name }))
     .sort((a, b) => a.name.localeCompare(b.name));
   return { person, others };
+}
+
+/** Payments that may be loans or repayments but aren't filed under Loans. */
+export async function loadPossibleRepayments() {
+  await requireSession();
+  return loadLoanSuggestions(new DrizzleSettleUpRepository(getDb()));
 }

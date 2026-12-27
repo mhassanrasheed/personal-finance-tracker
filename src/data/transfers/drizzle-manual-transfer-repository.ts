@@ -1,8 +1,9 @@
-import { and, desc, eq, exists, inArray, isNull, ne, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, exists, inArray, isNull, ne, or, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
-import type { LinkSummary, ManualLeg, ManualLink, ManualTransferRepository } from "@/domain/transfers";
+import type { LinkSummary, ManualLeg, ManualLink, ManualTransferRepository, RejectedPair, RejectedSummary } from "@/domain/transfers";
 import type { Database } from "../db/client";
-import { accounts, transactionLinks, transactions } from "../db/schema";
+import { accounts, transactionLinks, transactions, transferRejections } from "../db/schema";
+import { listRejectedPairs, saveRejectedPair } from "./rejections";
 
 export class DrizzleManualTransferRepository implements ManualTransferRepository {
   constructor(private readonly db: Database) {}
@@ -53,6 +54,9 @@ export class DrizzleManualTransferRepository implements ManualTransferRepository
         confidence: "1.00",
         source: "user",
       });
+      if (link.inId) {
+        await tx.delete(transferRejections).where(and(eq(transferRejections.fromTransactionId, link.outId), eq(transferRejections.toTransactionId, link.inId)));
+      }
       await tx.update(transactions).set({ kind: link.kind, kindSource: "user", updatedAt: new Date() }).where(inArray(transactions.id, ids));
       // The kind may have changed, so an automatic category may be wrong now: clear it to be worked out again.
       await tx
@@ -62,7 +66,47 @@ export class DrizzleManualTransferRepository implements ManualTransferRepository
     });
   }
 
-  async recentManualLinks(limit: number): Promise<LinkSummary[]> {
+  rejectedPairs(): Promise<RejectedPair[]> {
+    return listRejectedPairs(this.db);
+  }
+
+  saveRejection(pair: RejectedPair): Promise<void> {
+    return saveRejectedPair(this.db, pair);
+  }
+
+  async rejectedLinks(limit: number): Promise<RejectedSummary[]> {
+    const to = alias(transactions, "to_tx");
+    const toAccount = alias(accounts, "to_account");
+    return this.db
+      .select({
+        outId: transactions.id,
+        inId: to.id,
+        localDate: transactions.localDate,
+        amountMinor: transactions.amountMinor,
+        currency: transactions.currency,
+        fromAccount: accounts.displayName,
+        toAccount: toAccount.displayName,
+      })
+      .from(transferRejections)
+      .innerJoin(transactions, eq(transactions.id, transferRejections.fromTransactionId))
+      .innerJoin(accounts, eq(accounts.id, transactions.accountId))
+      .innerJoin(to, eq(to.id, transferRejections.toTransactionId))
+      .innerJoin(toAccount, eq(toAccount.id, to.accountId))
+      .orderBy(desc(transferRejections.createdAt), asc(transferRejections.fromTransactionId))
+      .limit(limit);
+  }
+
+  /** Your latest links, newest first. */
+  recentManualLinks(limit: number): Promise<LinkSummary[]> {
+    return this.summaries("user", limit);
+  }
+
+  /** Pairs the app made, least certain first. */
+  autoLinks(limit: number): Promise<LinkSummary[]> {
+    return this.summaries("rule", limit);
+  }
+
+  private summaries(source: "user" | "rule", limit: number): Promise<LinkSummary[]> {
     const to = alias(transactions, "to_tx");
     const toAccount = alias(accounts, "to_account");
     return this.db
@@ -74,14 +118,15 @@ export class DrizzleManualTransferRepository implements ManualTransferRepository
         fromAccount: accounts.displayName,
         toAccount: toAccount.displayName,
         description: transactions.description,
+        toDescription: to.description,
       })
       .from(transactionLinks)
       .innerJoin(transactions, eq(transactions.id, transactionLinks.fromTransactionId))
       .innerJoin(accounts, eq(accounts.id, transactions.accountId))
       .leftJoin(to, eq(to.id, transactionLinks.toTransactionId))
       .leftJoin(toAccount, eq(toAccount.id, to.accountId))
-      .where(eq(transactionLinks.source, "user"))
-      .orderBy(desc(transactionLinks.createdAt), desc(transactionLinks.id))
+      .where(eq(transactionLinks.source, source))
+      .orderBy(...(source === "rule" ? [asc(transactionLinks.confidence), desc(transactions.localDate)] : [desc(transactionLinks.createdAt)]), desc(transactionLinks.id))
       .limit(limit);
   }
 

@@ -1,12 +1,16 @@
 import { eq } from "drizzle-orm";
 import { beforeEach, describe, expect, it } from "vitest";
 import type { Database } from "../../src/data/db/client";
-import { accounts, categories, connections, remittances, transactionLinks, transactions } from "../../src/data/db/schema";
+import { accounts, categories, categoryRules, connections, loanPeople, merchants, remittances, transactionLinks, transactions } from "../../src/data/db/schema";
 import { DrizzleReferenceDataRepository } from "../../src/data/repositories/drizzle-reference-data-repository";
 import { DrizzleTransactionQueryRepository } from "../../src/data/repositories/drizzle-transaction-query-repository";
-import { DrizzleTransferRepository } from "../../src/data/transfers";
+import { DrizzleCategorisationRepository } from "../../src/data/categorisation";
+import { DrizzleClassificationRepository } from "../../src/data/classification";
+import { DrizzleManualTransferRepository, DrizzleTransferRepository } from "../../src/data/transfers";
+import { categoriseTransactions } from "../../src/domain/categorisation";
+import { classifyTransactions } from "../../src/domain/classification";
 import { seedReferenceData } from "../../src/domain/reference-data";
-import { linkTransfers, unpairRemittanceFunding } from "../../src/domain/transfers";
+import { linkByHand, linkTransfers, loadSuggestedTransfers, rejectPair, undoAutoPair, unpairRemittanceFunding } from "../../src/domain/transfers";
 import { createTestDb } from "../helpers/db";
 
 describe("DrizzleTransferRepository (PGlite)", () => {
@@ -96,5 +100,79 @@ describe("DrizzleTransferRepository (PGlite)", () => {
     await tx(monzo, "i1", 500, { kind: "internal_transfer" });
     await tx(monzo, "i2", 600, { kind: "internal_transfer" });
     expect(await linkTransfers(new DrizzleTransferRepository(db))).toEqual({ linked: 0 });
+  });
+
+  const row = async (id: string) => (await db.select().from(transactions).where(eq(transactions.id, id)))[0]!;
+  const process = async () => {
+    await classifyTransactions(new DrizzleClassificationRepository(db));
+    const r = await linkTransfers(new DrizzleTransferRepository(db));
+    await categoriseTransactions(new DrizzleCategorisationRepository(db));
+    return r.linked;
+  };
+
+  it("leaves a payment to a friend and an equal credit from someone else alone, and suggests them until you say no", async () => {
+    const out = await tx(monzo, "o", -5000, { kind: "bank_transfer_out", counterparty: "Sam Other", description: "Sam Other" });
+    const inn = await tx(barclays, "i", 5000, { kind: "income", localDate: "2030-01-03", description: "COUNTER CREDIT" });
+    expect(await process()).toBe(0);
+    expect((await row(out)).kind).toBe("bank_transfer_out");
+    expect((await row(inn)).kind).toBe("income");
+
+    const manual = new DrizzleManualTransferRepository(db);
+    const [s] = await loadSuggestedTransfers(new DrizzleTransferRepository(db), manual);
+    expect(s).toMatchObject({ out: { id: out, accountName: "Monzo" }, inn: { id: inn, accountName: "Barclays" } });
+    await rejectPair(manual, out, inn);
+    await rejectPair(manual, inn, out);
+    expect(await loadSuggestedTransfers(new DrizzleTransferRepository(db), manual)).toEqual([]);
+
+    // Changing your mind: linking them by hand forgets the no.
+    expect(await manual.rejectedLinks(10)).toMatchObject([{ outId: out, inId: inn, fromAccount: "Monzo", toAccount: "Barclays" }]);
+    await linkByHand(manual, out, inn);
+    expect(await manual.rejectedLinks(10)).toEqual([]);
+  });
+
+  it("undoes an automatic pair for good and files both sides again", async () => {
+    const out = await tx(barclays, "o", -10000, { kind: "bank_transfer_out", description: "RENT" });
+    const inn = await tx(monzo, "i", 10000, { kind: "internal_transfer", description: "Monzo top up" });
+    expect(await process()).toBe(1);
+    expect(await row(out)).toMatchObject({ kind: "internal_transfer", categorySource: "rule" });
+
+    const manual = new DrizzleManualTransferRepository(db);
+    const [auto] = await manual.autoLinks(10);
+    expect(auto).toMatchObject({ fromAccount: "Barclays", toAccount: "Monzo", amountMinor: -10000 });
+    await undoAutoPair(new DrizzleTransferRepository(db), auto!.linkId);
+    for (let i = 0; i < 2; i++) expect(await process()).toBe(0);
+    expect(await db.select().from(transactionLinks)).toHaveLength(0);
+    expect(await row(out)).toMatchObject({ kind: "other", needsReview: true });
+    expect(await row(inn)).toMatchObject({ kind: "internal_transfer", kindSource: "rule" });
+    await expect(undoAutoPair(new DrizzleTransferRepository(db), auto!.linkId)).rejects.toThrow(/no longer/);
+  });
+
+  it("won't undo a link you made, and keeps kinds and categories set by hand when undoing", async () => {
+    const [housing] = await db.select().from(categories).where(eq(categories.slug, "housing"));
+    const out = await tx(barclays, "o", -10000, { kind: "internal_transfer", kindSource: "user", categoryId: housing!.id, categorySource: "user" });
+    const inn = await tx(monzo, "i", 10000, { kind: "internal_transfer" });
+    const [link] = await db.insert(transactionLinks).values({ fromTransactionId: out, toTransactionId: inn, linkType: "internal_transfer", confidence: "0.95", source: "user" }).returning();
+    const repo = new DrizzleTransferRepository(db);
+    await expect(undoAutoPair(repo, link!.id)).rejects.toThrow(/no longer/);
+    await db.update(transactionLinks).set({ source: "rule" });
+    await undoAutoPair(repo, link!.id);
+    expect(await row(out)).toMatchObject({ kind: "internal_transfer", kindSource: "user", categoryId: housing!.id, categorySource: "user" });
+  });
+
+  it("knows people from Loans, and shops you filed", async () => {
+    await db.insert(loanPeople).values({ name: "Alex Example" });
+    const out = await tx(barclays, "o", -10000, { kind: "bank_transfer_out", description: "ALEX EXAMPLE" });
+    const inn = await tx(monzo, "i", 10000, { kind: "internal_transfer" });
+    expect(await process()).toBe(0);
+
+    await db.delete(loanPeople);
+    const [housing] = await db.select().from(categories).where(eq(categories.slug, "housing"));
+    const [m] = await db.insert(merchants).values({ normalisedKey: "alex example", displayName: "ALEX EXAMPLE" }).onConflictDoUpdate({ target: merchants.normalisedKey, set: { displayName: "x" } }).returning();
+    const [rule] = await db.insert(categoryRules).values({ matchType: "merchant", pattern: m!.id, merchantId: m!.id, categoryId: housing!.id, priority: 10, source: "user" }).returning();
+    expect(await linkTransfers(new DrizzleTransferRepository(db))).toEqual({ linked: 0 });
+    await db.update(transactions).set({ categoryRuleId: null });
+    await db.delete(categoryRules).where(eq(categoryRules.id, rule!.id));
+    expect(await linkTransfers(new DrizzleTransferRepository(db))).toEqual({ linked: 1 });
+    expect([(await row(out)).kind, (await row(inn)).kind]).toEqual(["internal_transfer", "internal_transfer"]);
   });
 });

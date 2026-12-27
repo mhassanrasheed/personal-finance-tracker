@@ -11,7 +11,7 @@ export interface ClassificationCandidate extends KindSignals {
 /** Port: storage for the kind classifier. Implemented in src/data/classification. */
 export interface ClassificationRepository {
   /**
-   * Rows whose kind was never decided (`kind_source = default`), oldest first.
+   * Rows whose kind was never decided (`kind_source = default` and still "other"), oldest first.
    * With `redo`, also rows decided by an earlier version of the rules (`kind_source = rule`).
    * Rows set by hand (`kind_source = user`) are never returned.
    */

@@ -6,6 +6,9 @@ import { accounts, categories, loanEntries, loanPeople, loanPersonNames, merchan
 
 const entryValues = (personId: string, i: LoanInput) => ({ personId, type: i.type, entryDate: i.date, amountMinor: i.amountMinor, note: i.note });
 
+/** Who a bank payment was with. */
+export const bankPayeeName = sql<string>`coalesce(nullif(trim(${transactions.counterparty}), ''), ${merchants.displayName}, ${transactions.description})`;
+
 export class DrizzleLoanRepository implements LoanRepository {
   constructor(private readonly db: Database) {}
 
@@ -22,7 +25,7 @@ export class DrizzleLoanRepository implements LoanRepository {
         amountMinor: transactions.amountMinor,
         currency: transactions.currency,
         slug: categories.slug,
-        name: sql<string>`coalesce(nullif(trim(${transactions.counterparty}), ''), ${merchants.displayName}, ${transactions.description})`,
+        name: bankPayeeName,
         account: accounts.displayName,
         note: transactions.notes,
         kind: transactions.kind,

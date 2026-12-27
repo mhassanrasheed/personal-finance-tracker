@@ -109,6 +109,11 @@ describe("categoriseTransactions", () => {
       merchantDefaults: async () => new Map(),
       saveCategories: async (u) => u.forEach((x) => saved.set(x.id, x)),
       recordRuleHits: async (h) => h.forEach((n, id) => hits.set(id, n)),
+      unsettledKinds: async () => [],
+      saveSettledKinds: async () => {},
+      loanRecords: async () => ({ entries: [], people: [], claimed: [] }),
+      openPayments: async () => [],
+      fileAsLoans: async () => {},
     };
     const report = await categoriseTransactions(repo);
     expect(report).toEqual({ checked: 3, needsReview: 1 });

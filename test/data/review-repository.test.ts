@@ -73,7 +73,7 @@ describe("DrizzleReviewRepository (PGlite)", () => {
     expect(r).toEqual({ updated: 2, ruleSaved: true });
     await categoriseTransactions(new DrizzleCategorisationRepository(db), { redo: true });
 
-    for (const id of [a, b]) expect(await get(id)).toMatchObject({ categoryId: coffee, categorySource: "user", needsReview: false, kind: "other" });
+    for (const id of [a, b]) expect(await get(id)).toMatchObject({ categoryId: coffee, categorySource: "user", needsReview: false, kind: "bank_transfer_out" });
     expect(await get(c)).toMatchObject({ categoryId: coffee, categorySource: "rule", needsReview: false });
     expect((await get(mine)).categoryId).toBe(await slugId("shopping"));
     expect((await db.select().from(merchants).where(eq(merchants.id, m!.id)))[0]!.defaultCategoryId).toBe(coffee);

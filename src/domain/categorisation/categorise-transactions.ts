@@ -1,6 +1,8 @@
+import { fileSettleUps, type SettleUpRepository } from "../loans/settle-ups";
 import type { CategorySource, TxKind } from "../model/values";
 import { type CategoriseInput, type CategoriseResult, type CategoryRule, categorise } from "./categorise";
 import { merchantKey } from "./merchant-key";
+import { type KindSettlingRepository, settleKinds } from "./settle-kinds";
 
 export interface CategoriseCandidate extends Omit<CategoriseInput, "merchantId"> {
   id: string;
@@ -9,7 +11,7 @@ export interface CategoriseCandidate extends Omit<CategoriseInput, "merchantId">
 }
 
 /** Port: storage for the categoriser. Implemented in src/data/categorisation. */
-export interface CategorisationRepository {
+export interface CategorisationRepository extends KindSettlingRepository, Pick<SettleUpRepository, "loanRecords" | "openPayments" | "fileAsLoans"> {
   /**
    * Rows with no category yet. With `redo`, also rows categorised automatically before
    * (source rule, provider or default). Rows set by hand or by AI review are never returned.
@@ -37,7 +39,10 @@ const PAGE = 500;
 /** A merchant needs this many categorised uses before its usual category is trusted. */
 export const MERCHANT_MIN_USES = 3;
 
-/** Categorises every row that has no category yet (or, with `redo`, every automatic one). Idempotent. */
+/**
+ * Categorises every row that has no category yet (or, with `redo`, every automatic one), files payments behind
+ * Splitwise settle-ups under Loans, then settles kinds that only the category can tell. Idempotent. Run it after filing anything by hand too, so kinds follow.
+ */
 export async function categoriseTransactions(
   repo: CategorisationRepository,
   opts: { redo?: boolean; now?: () => Date } = {},
@@ -76,6 +81,8 @@ export async function categoriseTransactions(
     afterId = page[page.length - 1]!.id;
     if (page.length < PAGE) break;
   }
+  await fileSettleUps(repo);
+  await settleKinds(repo);
   if (hits.size) await repo.recordRuleHits(hits, (opts.now ?? (() => new Date()))());
   return report;
 }

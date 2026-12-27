@@ -30,7 +30,8 @@ export class DrizzleClassificationRepository implements ClassificationRepository
       .leftJoin(rawTransactions, eq(rawTransactions.id, transactions.rawTransactionId))
       .where(
         and(
-          inArray(transactions.kindSource, opts.redo ? ["default", "rule"] : ["default"]),
+          // A kind worked out from the category is a decision too, so only `redo` looks at it again.
+          opts.redo ? inArray(transactions.kindSource, ["default", "rule"]) : and(eq(transactions.kindSource, "default"), eq(transactions.kind, "other")),
           opts.afterId ? gt(transactions.id, opts.afterId) : undefined,
           // A linked transfer's kind comes from its pair, not from these rules.
           notExists(

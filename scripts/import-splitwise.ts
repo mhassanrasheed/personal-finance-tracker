@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
-import { createDatabase, DrizzleSplitwiseRepository } from "../src/data";
+import { createDatabase, DrizzleCategorisationRepository, DrizzleSplitwiseRepository } from "../src/data";
+import { categoriseTransactions } from "../src/domain/categorisation";
 import { importSplitwise, parseSplitwiseExport, SplitwiseFileError } from "../src/domain/splitwise";
 import { loadEnv } from "./load-env";
 
@@ -16,6 +17,8 @@ if (!url) throw new Error("DATABASE_URL is not set. Copy .env.example to .env an
 const { db, close } = createDatabase(url);
 try {
   const r = await importSplitwise(new DrizzleSplitwiseRepository(db), parseSplitwiseExport(readFileSync(file, "utf8")));
+  // Payments behind new settle-ups belong under Loans, not spending or income.
+  await categoriseTransactions(new DrizzleCategorisationRepository(db), { redo: true });
   console.log(`Splitwise: ${r.added} added, ${r.updated} changed, ${r.removed} removed, ${r.unchanged} already stored, ${r.unreadable} unreadable`);
 } catch (e) {
   process.exitCode = 1;

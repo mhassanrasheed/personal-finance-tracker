@@ -1,9 +1,10 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { DrizzleCategorisationRepository, DrizzleManualTransferRepository, getDb } from "@/data";
+import { DrizzleCategorisationRepository, DrizzleClassificationRepository, DrizzleManualTransferRepository, DrizzleTransferRepository, getDb } from "@/data";
 import { categoriseTransactions } from "@/domain/categorisation";
-import { linkByHand, markOtherSideUntracked, TransferLinkError } from "@/domain/transfers";
+import { classifyTransactions } from "@/domain/classification";
+import { linkByHand, markOtherSideUntracked, rejectPair, TransferLinkError, undoAutoPair } from "@/domain/transfers";
 import { requireSession } from "@/features/auth";
 
 export type TransferActionState = { ok: true; message: string } | { ok: false; error: string } | null;
@@ -19,7 +20,8 @@ async function run(work: (repo: DrizzleManualTransferRepository) => Promise<unkn
   const db = getDb();
   try {
     await work(new DrizzleManualTransferRepository(db));
-    // Linked rows lost their automatic category (their type may have changed): file them again.
+    // Rows that changed lost their automatic type or category: work them out again.
+    await classifyTransactions(new DrizzleClassificationRepository(db));
     await categoriseTransactions(new DrizzleCategorisationRepository(db));
     revalidatePath("/", "layout");
     return { ok: true, message: done };
@@ -52,4 +54,19 @@ export async function unlink(_prev: TransferActionState, form: FormData): Promis
   return run(async (repo) => {
     if (!(await repo.removeManualLink(linkId))) throw new TransferLinkError("That link no longer exists.");
   }, "Unlinked.");
+}
+
+/** Undoes a pair the app made, and remembers not to make it again. */
+export async function undoAuto(_prev: TransferActionState, form: FormData): Promise<TransferActionState> {
+  const linkId = id(form, "link");
+  if (!linkId) return { ok: false, error: "That pair no longer exists." };
+  return run(() => undoAutoPair(new DrizzleTransferRepository(getDb()), linkId), "Undone.");
+}
+
+/** Says a suggested pair isn't one transfer. */
+export async function notATransfer(_prev: TransferActionState, form: FormData): Promise<TransferActionState> {
+  const a = id(form, "a");
+  const b = id(form, "b");
+  if (!a || !b) return { ok: false, error: "One of those transactions no longer exists." };
+  return run((repo) => rejectPair(repo, a, b), "Saved.");
 }
