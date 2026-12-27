@@ -70,7 +70,7 @@ function adapter(result: "ok" | "empty" | "reauth"): ProviderAdapter {
       return [];
     },
     async fetchTransactions() {
-      return [];
+      return { transactions: [], completeFrom: null };
     },
     async consentStatus() {
       return { status: "active" };
@@ -149,7 +149,7 @@ describe("arrangeAccounts", () => {
     consecutiveFailures: 0,
     accounts: [],
   });
-  const other = (id: string, isHidden: boolean): OtherAccount => ({ id, displayName: id, institutionName: "Bank", isHidden, transactions: 0, firstDay: null, lastDay: null });
+  const other = (id: string, isHidden: boolean): OtherAccount => ({ id, displayName: id, institutionName: "Bank", isHidden, transactions: 0, firstDay: null, lastDay: null, lastImportedOn: null });
 
   it("puts banks that need you first and disconnected ones last, and splits files from hidden", () => {
     const o = arrangeAccounts([bank("A", "disabled"), bank("C", "active"), bank("B", "active"), bank("D", "needs_reauth")], [other("file", false), other("gone", true)]);

@@ -145,7 +145,7 @@ describe("EnableBankingAdapter", () => {
             },
           },
     );
-    const txs = await new EnableBankingAdapter(CONFIG, fn, BASE, () => NOW).fetchTransactions(CREDS, "uid-fake-current", { since: new Date("2030-05-01T00:00:00Z") });
+    const { transactions: txs, completeFrom } = await new EnableBankingAdapter(CONFIG, fn, BASE, () => NOW).fetchTransactions(CREDS, "uid-fake-current", { since: new Date("2030-05-01T00:00:00Z") });
     expect(txs.map((x) => [x.externalId, x.status, x.amountMinor, x.description])).toEqual([
       ["ref-1", "booked", -1230, "Example Shop"],
       [undefined, "booked", 150000, "Example Employer"],
@@ -154,7 +154,17 @@ describe("EnableBankingAdapter", () => {
     expect(txs[0]).toMatchObject({ bookedOn: "2030-05-20" });
     expect(JSON.stringify(txs.map((x) => x.raw))).not.toContain("SECRET-COUNTERPARTY-ACCOUNT");
     expect(calls[0]!.path).toContain("date_from=2030-05-01");
+    expect(completeFrom).toEqual(new Date("2030-05-01T00:00:00Z"));
     expect(calls).toHaveLength(2);
+  });
+
+  it("claims at most 89 days, and nothing when it had to stop before the last page", async () => {
+    const one = fakeFetch(() => ({ json: { transactions: [], continuation_key: null } }));
+    const far = await new EnableBankingAdapter(CONFIG, one.fn, BASE, () => NOW).fetchTransactions(CREDS, "uid-fake-current", { since: new Date("2029-01-01T00:00:00Z") });
+    expect(far.completeFrom).toEqual(new Date(NOW.getTime() - 89 * 86_400_000));
+    const endless = fakeFetch(() => ({ json: { transactions: [], continuation_key: "more" } }));
+    const cut = await new EnableBankingAdapter(CONFIG, endless.fn, BASE, () => NOW).fetchTransactions(CREDS, "uid-fake-current", { since: new Date("2030-05-01T00:00:00Z") });
+    expect(cut.completeFrom).toBeNull();
   });
 
   it("picks the booked balance", async () => {

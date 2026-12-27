@@ -1,6 +1,9 @@
 import type { StoredPending, SyncTransaction } from "./model";
 
-/** How far apart a card authorisation and its settled row can be. */
+/**
+ * How far apart a card authorisation and its settled row can be for the two to be linked. A hold that settles
+ * later under a new id is marked released instead: either way it stops counting and the settled row counts once.
+ */
 export const SETTLEMENT_WINDOW_DAYS = 7;
 
 export interface PendingOutcome {

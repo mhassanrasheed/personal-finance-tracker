@@ -75,7 +75,8 @@ describe("StarlingAdapter", () => {
     });
     const adapter = new StarlingAdapter(fn, BASE);
     await adapter.listAccounts(CREDS);
-    const txs = await adapter.fetchTransactions(CREDS, "acc-0001", { since: new Date("2030-01-15T00:00:00Z"), until: new Date("2030-02-10T00:00:00Z") });
+    const { transactions: txs, completeFrom } = await adapter.fetchTransactions(CREDS, "acc-0001", { since: new Date("2030-01-15T00:00:00Z"), until: new Date("2030-02-10T00:00:00Z") });
+    expect(completeFrom).toEqual(new Date("2030-01-15T00:00:00Z"));
     expect(txs.map((t) => [t.externalId, t.status, t.amountMinor])).toEqual([
       ["feed-1", "booked", -450],
       ["feed-2", "booked", 100000],
@@ -86,6 +87,11 @@ describe("StarlingAdapter", () => {
     expect(txs[0]!.merchantCountry).toBeUndefined();
     expect(txs[0]).toMatchObject({ description: "Example Bakery", scheme: "MASTER_CARD", providerCategory: "EATING_OUT" });
     expect(txs[3]!.description).toBe("Example ref");
+  });
+
+  it("doesn't claim a complete answer for an account it no longer finds", async () => {
+    const { fn } = fakeFetch({ "/accounts": { accounts: [] } });
+    expect(await new StarlingAdapter(fn, BASE).fetchTransactions(CREDS, "acc-gone", { since: new Date("2030-01-15T00:00:00Z") })).toEqual({ transactions: [], completeFrom: null });
   });
 
   it("splits long windows into chunks Starling accepts", async () => {

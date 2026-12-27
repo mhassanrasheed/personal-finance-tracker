@@ -114,6 +114,7 @@ describe("categoriseTransactions", () => {
       loanRecords: async () => ({ entries: [], people: [], claimed: [] }),
       openPayments: async () => [],
       fileAsLoans: async () => {},
+      remittances: { list: async () => [], refunds: async () => [], waitingPayments: async () => [], saveRefundTies: async () => {} },
     };
     const report = await categoriseTransactions(repo);
     expect(report).toEqual({ checked: 3, needsReview: 1 });

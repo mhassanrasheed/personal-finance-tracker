@@ -2,7 +2,7 @@ import { randomBytes } from "node:crypto";
 import { beforeEach, describe, expect, it } from "vitest";
 import { DrizzleConnectionRepository } from "../../src/data/connections";
 import type { Database } from "../../src/data/db/client";
-import { accounts, balanceSnapshots, connections, institutions, transactions } from "../../src/data/db/schema";
+import { accounts, balanceSnapshots, connections, importFiles, institutions, transactions } from "../../src/data/db/schema";
 import { EncryptedCredentialStore } from "../../src/data/encryption/encrypted-credential-store";
 import { DrizzleReferenceDataRepository } from "../../src/data/repositories/drizzle-reference-data-repository";
 import { connectWithCredentials, disconnect } from "../../src/domain/connections";
@@ -72,12 +72,18 @@ describe("DrizzleConnectionRepository (PGlite)", () => {
       kind: "card_purchase" as const,
     });
     await db.insert(transactions).values([row(1, "2030-01-05"), row(2, "2030-03-01"), row(3, "2030-04-01", "reversed")]);
+    // 23:30 UTC on 1 July is already 2 July in the UK.
+    await db.insert(importFiles).values([
+      { accountId: amex!.id, kind: "amex_csv", fileName: "one.csv", sha256: "one", importedAt: new Date("2030-07-01T23:30:00Z") },
+      { accountId: amex!.id, kind: "amex_csv", fileName: "two.csv", sha256: "two", importedAt: new Date("2030-06-01T10:00:00Z") },
+    ]);
 
     const list = await repo.listOtherAccounts();
     expect(list.map((a) => [a.displayName, a.isHidden, a.transactions, a.firstDay, a.lastDay])).toEqual([
       ["Amex", false, 2, "2030-01-05", "2030-03-01"],
       ["Old pot", true, 0, null, null],
     ]);
+    expect(list.map((a) => a.lastImportedOn)).toEqual(["2030-07-02", null]);
   });
 
   it("disconnect deletes the stored token and reconnect reuses the connection", async () => {

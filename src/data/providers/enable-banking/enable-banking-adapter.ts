@@ -1,6 +1,7 @@
 import { parseMoneyToMinor } from "@/domain/importing";
 import type {
   ConsentInfo,
+  FetchedTransactions,
   FetchWindow,
   ProviderAccount,
   ProviderAdapter,
@@ -52,6 +53,9 @@ interface StoredAccount {
 
 const BALANCE_PREFERENCE = ["CLBD", "ITBD", "XPCD", "ITAV", "CLAV", "OPBD"];
 const PAGE_LIMIT = 50;
+const DAY_MS = 24 * 60 * 60 * 1000;
+/** Banks may leave out anything older than 90 days without saying so; a day to spare for clock differences. */
+const RECENT_DAYS = 89;
 
 /** Our status for an Enable Banking transaction status, or null for ones that never moved money. */
 export function enableBankingStatus(status: string | undefined): TxStatus | null {
@@ -120,8 +124,10 @@ export class EnableBankingAdapter implements ProviderAdapter {
     return out;
   }
 
-  async fetchTransactions(_creds: ProviderCredentials, accountExternalId: string, window: FetchWindow): Promise<ProviderTransaction[]> {
+  async fetchTransactions(_creds: ProviderCredentials, accountExternalId: string, window: FetchWindow): Promise<FetchedTransactions> {
     const out: ProviderTransaction[] = [];
+    const reach = new Date(this.now().getTime() - RECENT_DAYS * DAY_MS);
+    const completeFrom = window.since < reach ? reach : window.since;
     let continuation: string | undefined;
     for (let page = 0; page < PAGE_LIMIT; page++) {
       const q = new URLSearchParams({ date_from: window.since.toISOString().slice(0, 10) });
@@ -133,9 +139,9 @@ export class EnableBankingAdapter implements ProviderAdapter {
       );
       for (const t of res.transactions) out.push(...toTransaction(accountExternalId, t));
       continuation = res.continuation_key ?? undefined;
-      if (!continuation) break;
+      if (!continuation) return { transactions: out, completeFrom };
     }
-    return out;
+    return { transactions: out, completeFrom: null }; // More pages than we read
   }
 
   async consentStatus(creds: ProviderCredentials): Promise<ConsentInfo> {

@@ -36,6 +36,7 @@ const transfer = (sentOn: string, paid: number): Remittance => ({
   notes: null,
   fundingTransactionId: null,
   fundingAccount: null,
+  refunded: false,
 });
 const loan = (date: string, type: LedgerEntry["type"], amountMinor: number, currency = "GBP"): LedgerEntry =>
   ({ id: `l${++n}`, source: "manual", date, type, amountMinor, currency, name: null, personId: null, account: null, note: null, splitwise: null, balanceMinor: 0 }) as LedgerEntry;

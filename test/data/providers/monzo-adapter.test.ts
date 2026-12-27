@@ -76,7 +76,7 @@ describe("MonzoAdapter", () => {
         ],
       },
     }));
-    const txs = await new MonzoAdapter(CONFIG, fn, BASE, () => NOW).fetchTransactions(CREDS, "acc_fake_current", { since: new Date("2030-05-01T00:00:00Z") });
+    const { transactions: txs } = await new MonzoAdapter(CONFIG, fn, BASE, () => NOW).fetchTransactions(CREDS, "acc_fake_current", { since: new Date("2030-05-01T00:00:00Z") });
     expect(txs.map((t) => [t.externalId, t.status, t.amountMinor, t.description])).toEqual([
       ["tx_fake_1", "booked", -350, "Example Cafe"],
       ["tx_fake_2", "pending", -1200, "Example Cafe"],
@@ -97,7 +97,7 @@ describe("MonzoAdapter", () => {
   it("pages forward from the last transaction id", async () => {
     const page = (n: number, from: number) => Array.from({ length: n }, (_, i) => tx({ id: `tx_fake_${from + i}` }));
     const { fn, calls } = fakeFetch((url) => ({ json: { transactions: url.searchParams.get("since") === "tx_fake_99" ? page(3, 100) : page(100, 0) } }));
-    const txs = await new MonzoAdapter(CONFIG, fn, BASE, () => NOW).fetchTransactions(CREDS, "acc_fake_current", { since: new Date("2030-05-01T00:00:00Z") });
+    const { transactions: txs } = await new MonzoAdapter(CONFIG, fn, BASE, () => NOW).fetchTransactions(CREDS, "acc_fake_current", { since: new Date("2030-05-01T00:00:00Z") });
     expect(txs).toHaveLength(103);
     expect(calls).toHaveLength(2);
     expect(new URL(calls[0]!.url).searchParams.getAll("expand[]")).toEqual(["merchant"]);
@@ -112,6 +112,16 @@ describe("MonzoAdapter", () => {
     };
     expect(await since(CREDS)).toBe(new Date(NOW.getTime() - 89 * 86_400_000).toISOString());
     expect(await since({ ...CREDS, extra: { authorisedAt: new Date(NOW.getTime() - 60_000).toISOString() } })).toBe("2029-06-01T00:00:00.000Z");
+  });
+
+  it("says how far back its answer is complete, so older rows aren't taken for released", async () => {
+    const { fn } = fakeFetch(() => ({ json: { transactions: [] } }));
+    const adapter = new MonzoAdapter(CONFIG, fn, BASE, () => NOW);
+    const recent = new Date("2030-05-01T00:00:00Z");
+    expect((await adapter.fetchTransactions(CREDS, "acc_fake_current", { since: recent })).completeFrom).toEqual(recent);
+    expect((await adapter.fetchTransactions(CREDS, "acc_fake_current", { since: new Date("2029-06-01T00:00:00Z") })).completeFrom).toEqual(
+      new Date(NOW.getTime() - 89 * 86_400_000),
+    );
   });
 
   it("reads the balance", async () => {

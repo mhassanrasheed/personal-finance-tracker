@@ -1,7 +1,10 @@
-import { and, desc, eq, inArray, isNull, ne, notExists, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, isNull, ne, notExists, notInArray, or, sql } from "drizzle-orm";
+import { alias } from "drizzle-orm/pg-core";
 import { APP_TIME_ZONE } from "@/domain/importing";
 import type { RemittancePurpose } from "@/domain/model/values";
-import { PURPOSE_CATEGORY, type Remittance, type RemittanceInput, RemittanceInputError, type RemittanceRepository, type WaitingPayment } from "@/domain/remittances";
+import { sentAbroadOf } from "@/domain/dashboard";
+import { purposeOf } from "@/domain/figures";
+import { PURPOSE_CATEGORY, type RefundRepository, type RefundTie, type Remittance, type RemittanceRefund, type RemittanceInput, RemittanceInputError, type RemittanceRepository, type WaitingPayment } from "@/domain/remittances";
 import type { Database } from "../db/client";
 import { accounts, categories, remittances, transactions } from "../db/schema";
 import { dropAutoPairsOnRemittanceFunding } from "../transfers/drizzle-transfer-repository";
@@ -14,7 +17,7 @@ function isUniqueViolation(e: unknown): boolean {
   return false;
 }
 
-export class DrizzleRemittanceRepository implements RemittanceRepository {
+export class DrizzleRemittanceRepository implements RemittanceRepository, RefundRepository {
   constructor(private readonly db: Database) {}
 
   async list(): Promise<Remittance[]> {
@@ -32,6 +35,7 @@ export class DrizzleRemittanceRepository implements RemittanceRepository {
         notes: remittances.notes,
         fundingTransactionId: remittances.fundingTransactionId,
         fundingAccount: accounts.displayName,
+        refunded: sql<boolean>`${remittances.status} = 'refunded'`,
       })
       .from(remittances)
       .leftJoin(transactions, eq(transactions.id, remittances.fundingTransactionId))
@@ -62,6 +66,69 @@ export class DrizzleRemittanceRepository implements RemittanceRepository {
       )
       .orderBy(desc(transactions.localDate), desc(transactions.id));
     return rows.map(({ amountMinor, ...r }) => ({ ...r, paidMinor: -amountMinor }));
+  }
+
+  async refunds(): Promise<RemittanceRefund[]> {
+    const parent = alias(categories, "parent");
+    const rows = await this.db
+      .select({
+        transactionId: transactions.id,
+        localDate: transactions.localDate,
+        amountMinor: transactions.amountMinor,
+        kind: transactions.kind,
+        categorySlug: sql<string | null>`coalesce(${parent.slug}, ${categories.slug})`,
+        categoryLeafSlug: categories.slug,
+      })
+      .from(transactions)
+      .innerJoin(accounts, eq(accounts.id, transactions.accountId))
+      .leftJoin(categories, eq(categories.id, transactions.categoryId))
+      .leftJoin(parent, eq(parent.id, categories.parentId))
+      .where(
+        and(
+          sql`${transactions.amountMinor} > 0`,
+          or(eq(transactions.kind, "remittance"), eq(categories.slug, "international-transfers"), eq(parent.slug, "international-transfers")),
+          isNull(transactions.supersededById),
+          ne(transactions.status, "reversed"),
+          // As on the Overview, so the two pages agree.
+          eq(accounts.isHidden, false),
+        ),
+      )
+      .orderBy(desc(transactions.localDate), desc(transactions.id));
+    return rows
+      .filter((r) => sentAbroadOf(r) < 0)
+      .map((r) => ({ transactionId: r.transactionId, localDate: r.localDate, amountMinor: r.amountMinor, purpose: r.categorySlug === "loans" ? "loan" : purposeOf(r) }));
+  }
+
+  async saveRefundTies(ties: readonly RefundTie[]): Promise<void> {
+    const returned = ties.map((t) => t.remittanceId);
+    await this.db.transaction(async (tx) => {
+      const now = new Date();
+      await tx
+        .update(remittances)
+        .set({ status: "completed", updatedAt: now })
+        .where(and(eq(remittances.status, "refunded"), returned.length ? notInArray(remittances.id, returned) : undefined));
+      if (returned.length) await tx.update(remittances).set({ status: "refunded", updatedAt: now }).where(and(inArray(remittances.id, returned), eq(remittances.status, "completed")));
+      for (const t of ties) {
+        const [payment] = await tx
+          .select({ id: transactions.categoryId })
+          .from(remittances)
+          .innerJoin(transactions, eq(transactions.id, remittances.fundingTransactionId))
+          .where(eq(remittances.id, t.remittanceId));
+        const [byPurpose] = await tx.select({ id: categories.id }).from(categories).where(eq(categories.slug, PURPOSE_CATEGORY[t.purpose])).limit(1);
+        const categoryId = payment?.id ?? byPurpose?.id;
+        if (!categoryId) continue;
+        await tx
+          .update(transactions)
+          .set({ categoryId, categorySource: "provider", categoryRuleId: null, needsReview: false, updatedAt: now })
+          .where(
+            and(
+              eq(transactions.id, t.refundId),
+              inArray(transactions.categorySource, ["rule", "provider", "default"]),
+              sql`${transactions.categoryId} is distinct from ${categoryId}`,
+            ),
+          );
+      }
+    });
   }
 
   async create(input: RemittanceInput): Promise<string> {

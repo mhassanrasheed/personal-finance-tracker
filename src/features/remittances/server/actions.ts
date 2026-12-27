@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { DrizzleCategorisationRepository, DrizzleLemfiImportRepository, DrizzleRemittanceRepository, getDb, readLemfiStatement, UnsupportedStatementError } from "@/data";
 import { categoriseTransactions } from "@/domain/categorisation";
 import { todayUk } from "@/domain/importing";
-import { importLemfiStatement, isRemittancePurpose, parseRemittanceInput, recordRemittance, RemittanceInputError } from "@/domain/remittances";
+import { importLemfiStatement, isRemittancePurpose, parseRemittanceInput, recordRemittance, RemittanceInputError, tieRefunds } from "@/domain/remittances";
 import { requireSession } from "@/features/auth";
 
 export type RemittanceFormState = { ok: true; message: string } | { ok: false; error: string } | null;
@@ -16,8 +16,10 @@ export async function addRemittance(_prev: RemittanceFormState, form: FormData):
   try {
     const fields = Object.fromEntries([...form.entries()].filter(([, v]) => typeof v === "string"));
     if (fields.fundingTransactionId && !UUID.test(String(fields.fundingTransactionId))) return { ok: false, error: "That bank payment no longer exists." };
-    const { linked } = await recordRemittance(new DrizzleRemittanceRepository(getDb()), parseRemittanceInput(fields, todayUk()));
-    revalidatePath("/remittances");
+    const repo = new DrizzleRemittanceRepository(getDb());
+    const { linked } = await recordRemittance(repo, parseRemittanceInput(fields, todayUk()));
+    await tieRefunds(repo);
+    revalidatePath("/", "layout");
     return { ok: true, message: linked ? "Saved, and matched to its bank payment." : "Saved. No matching bank payment was found, which is fine." };
   } catch (e) {
     if (e instanceof RemittanceInputError) return { ok: false, error: e.message };
@@ -34,8 +36,10 @@ export async function changePurpose(_prev: ChangePurposeState, form: FormData): 
   const id = form.get("id");
   const purpose = form.get("purpose");
   if (typeof id !== "string" || !UUID.test(id) || !isRemittancePurpose(purpose)) return { ok: false, error: "Pick a purpose." };
-  const changed = await new DrizzleRemittanceRepository(getDb()).setPurpose(id, purpose, form.get("sameRecipient") === "on");
+  const repo = new DrizzleRemittanceRepository(getDb());
+  const changed = await repo.setPurpose(id, purpose, form.get("sameRecipient") === "on");
   if (changed === 0) return { ok: false, error: "That transfer no longer exists." };
+  await tieRefunds(repo); // money back follows its transfer's purpose
   revalidatePath("/", "layout");
   return { ok: true, message: changed === 1 ? "Saved." : `Saved for ${changed} transfers.` };
 }
@@ -43,8 +47,12 @@ export async function changePurpose(_prev: ChangePurposeState, form: FormData): 
 export async function deleteRemittance(form: FormData): Promise<void> {
   await requireSession();
   const id = form.get("id");
-  if (typeof id === "string" && UUID.test(id)) await new DrizzleRemittanceRepository(getDb()).remove(id);
-  revalidatePath("/remittances");
+  if (typeof id === "string" && UUID.test(id)) {
+    const repo = new DrizzleRemittanceRepository(getDb());
+    await repo.remove(id);
+    await tieRefunds(repo);
+  }
+  revalidatePath("/", "layout");
 }
 
 const MAX_UPLOAD_BYTES = 2 * 1024 * 1024;
@@ -65,6 +73,7 @@ export async function importLemfi(_prev: LemfiImportState, form: FormData): Prom
     const rows = readLemfiStatement(new Uint8Array(await file.arrayBuffer()));
     const report = await importLemfiStatement(new DrizzleLemfiImportRepository(db), rows);
     if (report.payeesLearned > 0) await categoriseTransactions(new DrizzleCategorisationRepository(db), { redo: true });
+    else await tieRefunds(new DrizzleRemittanceRepository(db));
     revalidatePath("/", "layout");
     if (report.transfers === 0) return { ok: true, message: "No transfers in this statement." };
     const later = report.linkedLater ? `${report.linkedLater} recorded before ${report.linkedLater === 1 ? "is" : "are"} now matched to a bank payment.` : "";

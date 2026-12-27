@@ -1,5 +1,6 @@
 import { parseMoneyToMinor } from "../importing/money";
 import { REMITTANCE_PURPOSES, type RemittancePurpose } from "../model/values";
+import type { RemittanceRefund } from "./refunds";
 
 /** A transfer home through LemFi. Amounts in minor units (pence, paisa). */
 export interface Remittance {
@@ -19,9 +20,11 @@ export interface Remittance {
   /** The bank payment that paid for it, if found. */
   fundingTransactionId: string | null;
   fundingAccount: string | null;
+  /** The whole amount came back, so it never reached them. Totals take off the money that came back, not this. */
+  refunded: boolean;
 }
 
-export type RemittanceInput = Omit<Remittance, "id" | "fundingAccount">;
+export type RemittanceInput = Omit<Remittance, "id" | "fundingAccount" | "refunded">;
 
 export const PURPOSE_LABELS: Record<RemittancePurpose, string> = {
   home: "Home expenses",
@@ -158,8 +161,12 @@ export async function recordRemittance(repo: RemittanceRepository, input: Remitt
 export interface PeriodTotal {
   /** "2030", "2030-12" or a purpose such as "home". */
   key: string;
+  /** Transfers sent. */
   count: number;
+  /** Paid, less what came back in the period. */
   paidMinor: number;
+  /** What came back. */
+  refundedMinor: number;
   feeMinor: number;
   /** Rupees received, over the transfers where you entered them. */
   receivedMinor: number;
@@ -169,15 +176,24 @@ export interface PeriodTotal {
   effectiveRate: number | null;
 }
 
-function totals(rows: readonly Remittance[], keyOf: (r: Remittance) => string): PeriodTotal[] {
+/** Totals by a key made from the day (sent, or came back) and the purpose. */
+function totals(rows: readonly Remittance[], refunds: readonly RemittanceRefund[], keyOf: (day: string, purpose: RemittancePurpose) => string): PeriodTotal[] {
   const map = new Map<string, PeriodTotal & { ratedPaid: number }>();
+  const none = (key: string) => ({ key, count: 0, paidMinor: 0, refundedMinor: 0, feeMinor: 0, receivedMinor: 0, receivedCount: 0, effectiveRate: null, ratedPaid: 0 });
+  for (const r of refunds) {
+    const key = keyOf(r.localDate, r.purpose);
+    const t = map.get(key) ?? none(key);
+    t.paidMinor -= r.amountMinor;
+    t.refundedMinor += r.amountMinor;
+    map.set(key, t);
+  }
   for (const r of rows) {
-    const key = keyOf(r);
-    const t = map.get(key) ?? { key, count: 0, paidMinor: 0, feeMinor: 0, receivedMinor: 0, receivedCount: 0, effectiveRate: null, ratedPaid: 0 };
+    const key = keyOf(r.sentOn, r.purpose);
+    const t = map.get(key) ?? none(key);
     t.count += 1;
     t.paidMinor += totalPaidMinor(r);
     t.feeMinor += r.feeMinor;
-    if (r.receiveAmountMinor !== null) {
+    if (r.receiveAmountMinor !== null && !r.refunded) {
       t.receivedMinor += r.receiveAmountMinor;
       t.receivedCount += 1;
       t.ratedPaid += totalPaidMinor(r);
@@ -197,13 +213,13 @@ export interface RemittanceTotals {
   all: PeriodTotal | null;
 }
 
-/** Totals by year, by month (newest first) and by purpose (largest first). */
-export function summariseRemittances(rows: readonly Remittance[]): RemittanceTotals {
+/** Totals by year, by month (newest first) and by purpose (largest first). Money back counts when it arrived. */
+export function summariseRemittances(rows: readonly Remittance[], refunds: readonly RemittanceRefund[] = []): RemittanceTotals {
   return {
-    byYear: totals(rows, (r) => r.sentOn.slice(0, 4)),
-    byMonth: totals(rows, (r) => r.sentOn.slice(0, 7)),
-    byPurpose: totals(rows, (r) => r.purpose).sort((a, b) => b.paidMinor - a.paidMinor),
-    all: totals(rows, () => "all")[0] ?? null,
+    byYear: totals(rows, refunds, (d) => d.slice(0, 4)),
+    byMonth: totals(rows, refunds, (d) => d.slice(0, 7)),
+    byPurpose: totals(rows, refunds, (_, purpose) => purpose).sort((a, b) => b.paidMinor - a.paidMinor),
+    all: totals(rows, refunds, () => "all")[0] ?? null,
   };
 }
 
@@ -217,16 +233,18 @@ export interface YearToDate {
   previousMinor: number;
 }
 
-/** What you sent this year, against last year up to the same day. */
-export function yearToDate(rows: readonly Remittance[], today: string): YearToDate {
+/** What you sent this year, less what came back, against last year up to the same day. */
+export function yearToDate(rows: readonly Remittance[], today: string, refunds: readonly RemittanceRefund[] = []): YearToDate {
   const year = today.slice(0, 4);
   const previousYear = String(Number(year) - 1);
-  const sent = (list: readonly Remittance[]) => list.reduce((sum, r) => sum + totalPaidMinor(r), 0);
-  const previous = rows.filter((r) => r.sentOn.startsWith(previousYear));
+  const lastYear = (upTo: string) => {
+    const within = (d: string) => d.startsWith(previousYear) && d.slice(5) <= upTo;
+    return rows.reduce((sum, r) => sum + (within(r.sentOn) ? totalPaidMinor(r) : 0), 0) - refunds.reduce((sum, r) => sum + (within(r.localDate) ? r.amountMinor : 0), 0);
+  };
   return {
     year,
-    current: totals(rows.filter((r) => r.sentOn.startsWith(year)), () => year)[0] ?? null,
-    previousSoFarMinor: sent(previous.filter((r) => r.sentOn.slice(5) <= today.slice(5))),
-    previousMinor: sent(previous),
+    current: totals(rows.filter((r) => r.sentOn.startsWith(year)), refunds.filter((r) => r.localDate.startsWith(year)), () => year)[0] ?? null,
+    previousSoFarMinor: lastYear(today.slice(5)),
+    previousMinor: lastYear("12-31"),
   };
 }

@@ -22,9 +22,10 @@ describe("kindFromCategory", () => {
       "savings_transfer",
     ]);
     expect(kind(-1, "international-transfers.home")).toBe("remittance");
+    expect(kind(1, "international-transfers.home")).toBe("remittance"); // money back
   });
 
   it("leaves loans and investing unsorted: their category already keeps them out of spending", () => {
-    expect([kind(-1, "loans.lent"), kind(1, "loans"), kind(-1, "savings-investments.investing"), kind(1, "international-transfers")]).toEqual(["other", "other", "other", "other"]);
+    expect([kind(-1, "loans.lent"), kind(1, "loans"), kind(-1, "savings-investments.investing")]).toEqual(["other", "other", "other"]);
   });
 });

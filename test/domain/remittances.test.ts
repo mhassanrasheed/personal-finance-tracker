@@ -107,6 +107,7 @@ const r = (sentOn: string, sendAmountMinor: number, feeMinor: number, receiveAmo
   notes: null,
   fundingTransactionId: null,
   fundingAccount: null,
+  refunded: false,
 });
 
 describe("summariseRemittances", () => {

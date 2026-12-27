@@ -10,6 +10,8 @@ export interface OtherAccount {
   /** The days its transactions cover, "YYYY-MM-DD"; null when it has none. */
   firstDay: string | null;
   lastDay: string | null;
+  /** The UK day a file was last imported for it, "YYYY-MM-DD"; null when none was. */
+  lastImportedOn: string | null;
 }
 
 /** One row of the Accounts page: a bank connection and how its syncing is going. */

@@ -9,8 +9,8 @@ import { periodName } from "./labels";
 import { overviewHref, PeriodControls } from "./period-controls";
 import { SpendingTrend } from "./spending-trend";
 
-/** "£120.00 less than by this point last month", with last month's full total when this one is still running. */
-function Comparison({ dashboard }: { dashboard: Dashboard }) {
+/** "£120.00 less than by this point last month", with last month's full total when this one is still running. Says so when payments may be missing. */
+function Comparison({ dashboard, incomplete }: { dashboard: Dashboard; incomplete: boolean }) {
   const { period, current, previous, previousSoFarMinor, throughDay } = dashboard;
   const before = periodName(period, throughDay !== null).previous;
   const when = previousSoFarMinor === null ? before : `by this point ${before}`;
@@ -32,12 +32,13 @@ function Comparison({ dashboard }: { dashboard: Dashboard }) {
         </>
       )}
       {previousSoFarMinor !== null && previous.spentMinor !== 0 && <span className="block">{formatMoney(previous.spentMinor)} in all {before}</span>}
+      {incomplete && <span className="block">May be incomplete: some accounts have no data for part of this period</span>}
     </p>
   );
 }
 
-/** Everything on the Overview that follows the chosen period. `budgets` is null for a day or week. */
-export function OverviewDashboard({ dashboard, budgets }: { dashboard: Dashboard; budgets: MonthBudgets | null }) {
+/** Everything on the Overview that follows the chosen period. `budgets` is null for a day or week; `incomplete` when an account lacks data for part of it. */
+export function OverviewDashboard({ dashboard, budgets, incomplete }: { dashboard: Dashboard; budgets: MonthBudgets | null; incomplete: boolean }) {
   const { period, current, throughDay } = dashboard;
   const running = throughDay !== null;
 
@@ -48,7 +49,7 @@ export function OverviewDashboard({ dashboard, budgets }: { dashboard: Dashboard
       <Card className="sm:p-6">
         <div className="flex flex-wrap items-start justify-between gap-x-12 gap-y-6">
           <LeadFigure label={running ? `Spent ${periodName(period, true).current}` : "Spent"} minor={current.spentMinor}>
-            <Comparison dashboard={dashboard} />
+            <Comparison dashboard={dashboard} incomplete={incomplete} />
           </LeadFigure>
           <SideFigures>
             <SideFigure label="Money in" value={formatMoney(current.inMinor)}>

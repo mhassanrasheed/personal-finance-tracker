@@ -28,6 +28,9 @@ export const rowLabel = (period: Period, start: string) => (period === "month" ?
 /** "19 Dec". */
 export const shortDay = (day: string) => dayMonth.format(d(day));
 
+/** "19 Dec", with the year when it isn't this one: "19 Dec 2025". */
+export const recentDay = (day: string, today: string) => (day.slice(0, 4) === today.slice(0, 4) ? dayMonth : dayMonthYear).format(d(day));
+
 /** Money on a chart axis, in whole pounds; shortened ("£20K") when the axis reaches £10,000. */
 export function axisLabel(minor: number, topMinor: number): string {
   const pounds = minor / 100;

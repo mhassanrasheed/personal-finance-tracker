@@ -2,6 +2,7 @@ import { fileSettleUps, type SettleUpRepository } from "../loans/settle-ups";
 import type { CategorySource, TxKind } from "../model/values";
 import { type CategoriseInput, type CategoriseResult, type CategoryRule, categorise } from "./categorise";
 import { merchantKey } from "./merchant-key";
+import { type RefundRepository, tieRefunds } from "../remittances/refunds";
 import { type KindSettlingRepository, settleKinds } from "./settle-kinds";
 
 export interface CategoriseCandidate extends Omit<CategoriseInput, "merchantId"> {
@@ -26,6 +27,8 @@ export interface CategorisationRepository extends KindSettlingRepository, Pick<S
   saveCategories(
     updates: { id: string; merchantId: string | null; categoryId: string; source: CategorySource; ruleId: string | null; needsReview: boolean; kind?: TxKind }[],
   ): Promise<void>;
+  /** For tying money back from the transfer service to the transfer it returned. */
+  readonly remittances: RefundRepository;
   recordRuleHits(hits: Map<string, number>, at: Date): Promise<void>;
 }
 
@@ -41,7 +44,8 @@ export const MERCHANT_MIN_USES = 3;
 
 /**
  * Categorises every row that has no category yet (or, with `redo`, every automatic one), files payments behind
- * Splitwise settle-ups under Loans, then settles kinds that only the category can tell. Idempotent. Run it after filing anything by hand too, so kinds follow.
+ * Splitwise settle-ups under Loans, settles kinds that only the category can tell, then ties returned transfers.
+ * Idempotent. Run it after filing anything by hand too, so kinds follow.
  */
 export async function categoriseTransactions(
   repo: CategorisationRepository,
@@ -83,6 +87,7 @@ export async function categoriseTransactions(
   }
   await fileSettleUps(repo);
   await settleKinds(repo);
+  await tieRefunds(repo.remittances);
   if (hits.size) await repo.recordRuleHits(hits, (opts.now ?? (() => new Date()))());
   return report;
 }

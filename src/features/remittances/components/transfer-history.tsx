@@ -12,7 +12,10 @@ function TransferRow({ transfer: r }: { transfer: Remittance }) {
   return (
     <li className="grid grid-cols-[minmax(0,1fr)_auto] items-baseline gap-x-4 gap-y-1 px-4 py-3 text-sm sm:px-5 md:grid-cols-[minmax(0,1fr)_13rem_10rem_7rem]">
       <div className="min-w-0">
-        <p className="truncate font-medium">{r.recipientName ?? "No name"}</p>
+        <p className="truncate font-medium">
+          {r.recipientName ?? "No name"}
+          {r.refunded && <span className="font-normal text-muted"> · came back</span>}
+        </p>
         <p className="mt-0.5 text-xs text-muted">
           {formatDate(r.sentOn)} · {r.fundingAccount ? `from ${r.fundingAccount}` : "no bank payment linked"}
           {rate && <span className="md:hidden"> · {rate}</span>}
@@ -54,7 +57,7 @@ export function TransferHistory({ list, byYear, view }: { list: Remittance[]; by
             key={total.key}
             id={`sent-${total.key}`}
             title={total.key}
-            note={total.count > items.length && `${items.length} of ${total.count} shown`}
+            note={[total.count > items.length && `${items.length} of ${total.count} shown`, total.refundedMinor > 0 && `${formatMoney(total.refundedMinor)} came back`].filter(Boolean).join(" · ") || undefined}
             totalLabel="Year total"
             total={formatMoney(total.paidMinor)}
           >

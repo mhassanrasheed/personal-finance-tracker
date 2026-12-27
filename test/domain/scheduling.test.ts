@@ -64,7 +64,7 @@ function fakeSyncDeps(synced: string[], failFor?: string): SyncDeps {
     integration: "starling_pat",
     listAccounts: async () => [],
     fetchBalances: async () => [],
-    fetchTransactions: async () => [],
+    fetchTransactions: async () => ({ transactions: [], completeFrom: null }),
   } as unknown as ProviderAdapter;
   return {
     adapter,

@@ -20,6 +20,7 @@ export {
   type YearToDate,
   yearToDate,
 } from "./remittance";
+export { matchRefunds, REFUND_DAYS, type RefundRepository, type RefundTie, type RemittanceRefund, tieRefunds, withTransferPurposes } from "./refunds";
 export { groupHistory, type HistoryYear, parseRemittanceView, RECENT_TRANSFERS, remittanceHref, type RemittanceView, TOTALS_BY, type TotalsBy } from "./view";
 export {
   chooseFunding,

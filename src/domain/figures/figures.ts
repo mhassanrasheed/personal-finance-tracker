@@ -1,8 +1,7 @@
-import { type DashboardRow, isMoneyIn, spendOf } from "../dashboard/spending";
+import { type DashboardRow, isMoneyIn, sentAbroadOf, spendOf } from "../dashboard/spending";
 import { REMITTANCE_PURPOSES, type RemittancePurpose } from "../model/values";
 import { PURPOSE_CATEGORY, PURPOSE_LABELS } from "../remittances/remittance";
 import { investedOf, sentHomeOf } from "../savings/savings";
-import { REMITTANCE_KINDS } from "../transactions/kinds";
 
 /**
  * A figure is what one total on a page counts, such as "income.other" or "spending.groceries". Pages add
@@ -38,7 +37,7 @@ export const spendingKeyOf = (r: Pick<DashboardRow, "categorySlug">) => r.catego
 const isLoanRow = (r: DashboardRow) => r.categorySlug === "loans" || r.categoryLeafSlug === PURPOSE_CATEGORY.loan;
 
 /** Money sent abroad as a loan, which counts under loans rather than as sent home. */
-export const loansAbroadOf = (r: DashboardRow) => (REMITTANCE_KINDS.has(r.kind) && isLoanRow(r) ? -r.amountMinor : 0);
+export const loansAbroadOf = (r: DashboardRow) => (isLoanRow(r) ? sentAbroadOf(r) : 0);
 
 const FIGURE = /^(income(\.(salary|other|interest))?|spending(\.[a-z0-9-]{1,60})?|sent-home(\.[a-z]{1,20})?|loans-abroad|invested)$/;
 

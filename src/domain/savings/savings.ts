@@ -1,6 +1,5 @@
-import { type DashboardRepository, type DashboardRow, isMoneyIn, spendOf } from "../dashboard";
+import { type DashboardRepository, type DashboardRow, isMoneyIn, sentAbroadOf, spendOf } from "../dashboard";
 import { INVESTING, INVESTMENT_WITHDRAWN, isInvestmentPlatform } from "../categorisation/built-in";
-import { REMITTANCE_KINDS } from "../transactions/kinds";
 
 /** How many months the savings page shows, the current one included. */
 export const SAVINGS_MONTHS = 12;
@@ -12,7 +11,7 @@ export interface SavingsMonth {
   month: string;
   incomeMinor: number;
   spentMinor: number;
-  /** Money sent home: transfers abroad, fees included, but not loans. */
+  /** Money sent home: transfers abroad, fees included, but not loans, less what came back this month. */
   sentHomeMinor: number;
   /** Income less spending and money sent home. */
   keptMinor: number;
@@ -67,9 +66,9 @@ function isLoan(r: Pick<DashboardRow, "categorySlug" | "categoryLeafSlug">): boo
   return r.categorySlug === "loans" || r.categoryLeafSlug === "international-transfers.loans";
 }
 
-/** Money sent home by a row: transfers abroad, with their fees, that aren't loans. */
+/** Money sent home by a row: transfers abroad, with their fees, that aren't loans. Negative when it came back. */
 export function sentHomeOf(r: Pick<DashboardRow, "kind" | "amountMinor" | "categorySlug" | "categoryLeafSlug">): number {
-  return REMITTANCE_KINDS.has(r.kind) && !isLoan(r) ? -r.amountMinor : 0;
+  return isLoan(r) ? 0 : sentAbroadOf(r);
 }
 
 /**

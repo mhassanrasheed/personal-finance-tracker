@@ -1,5 +1,6 @@
 import type {
   ConsentInfo,
+  FetchedTransactions,
   FetchWindow,
   ProviderAccount,
   ProviderAdapter,
@@ -135,7 +136,7 @@ export class MonzoAdapter implements ProviderAdapter {
     return new Date(now - RECENT_DAYS * DAY_MS);
   }
 
-  async fetchTransactions(creds: ProviderCredentials, accountExternalId: string, window: FetchWindow): Promise<ProviderTransaction[]> {
+  async fetchTransactions(creds: ProviderCredentials, accountExternalId: string, window: FetchWindow): Promise<FetchedTransactions> {
     const floor = this.earliestAllowed(creds);
     const since = floor && window.since < floor ? floor : window.since;
     const before = (window.until ?? this.now()).toISOString();
@@ -149,7 +150,7 @@ export class MonzoAdapter implements ProviderAdapter {
       if (transactions.length < PAGE) break;
       cursor = transactions[transactions.length - 1]!.id; // Monzo pages forward from an object id
     }
-    return out;
+    return { transactions: out, completeFrom: since };
   }
 
   async consentStatus(creds: ProviderCredentials): Promise<ConsentInfo> {

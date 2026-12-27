@@ -74,6 +74,8 @@ describe("classifyKind", () => {
 
   it("marks LemFi payments as remittances", () => {
     expect(kindOf({ channel: "bank_transfer", counterparty: "LemFi" })).toBe("remittance");
+    // Money back from LemFi takes off what was sent; it isn't income or a shop refund.
+    for (const channel of ["bank_transfer", "bank_credit", "card"] as const) expect(kindOf({ channel, amountMinor: 20000, counterparty: "LemFi" })).toBe("remittance");
   });
 
   it("leaves what it can't tell as unsorted", () => {

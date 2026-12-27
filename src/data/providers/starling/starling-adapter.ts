@@ -1,5 +1,6 @@
 import type {
   ConsentInfo,
+  FetchedTransactions,
   FetchWindow,
   ProviderAccount,
   ProviderAdapter,
@@ -126,12 +127,12 @@ export class StarlingAdapter implements ProviderAdapter {
     return out;
   }
 
-  async fetchTransactions(creds: ProviderCredentials, accountExternalId: string, window: FetchWindow): Promise<ProviderTransaction[]> {
+  async fetchTransactions(creds: ProviderCredentials, accountExternalId: string, window: FetchWindow): Promise<FetchedTransactions> {
     let category = this.categories.get(accountExternalId);
     if (!category) {
       await this.listAccounts(creds);
       category = this.categories.get(accountExternalId);
-      if (!category) return [];
+      if (!category) return { transactions: [], completeFrom: null };
     }
     const until = window.until ?? new Date();
     const items: StarlingFeedItem[] = [];
@@ -147,7 +148,7 @@ export class StarlingAdapter implements ProviderAdapter {
       );
       items.push(...page.feedItems);
     }
-    return items.flatMap((item) => toTransaction(accountExternalId, item));
+    return { transactions: items.flatMap((item) => toTransaction(accountExternalId, item)), completeFrom: window.since };
   }
 
   /** Spaces (savings goals). A token without savings-goal:read can't see them; that alone isn't a reason to reconnect. */

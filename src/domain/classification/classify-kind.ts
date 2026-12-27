@@ -39,9 +39,9 @@ export function classifyKind(s: KindSignals): KindResult {
     return is(CARD_BILL_PAID.test(text(s)) ? "card_repayment" : "refund");
   }
 
-  // Current accounts from here on.
+  // Current accounts from here on. Money back from LemFi takes off what was sent, so it is the same kind.
+  if (LEMFI.test(text(s))) return is("remittance");
   if (out) {
-    if (LEMFI.test(text(s))) return is("remittance");
     if (AMEX.test(text(s))) return is("card_repayment");
     if (s.channel === "cash_machine" || (s.channel === "card" && cat(s) === "cash")) {
       return { kind: "cash_withdrawal", paymentMethod: "cash" };

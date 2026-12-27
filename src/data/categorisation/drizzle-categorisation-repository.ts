@@ -5,12 +5,15 @@ import type { SettleUpMatch } from "@/domain/loans";
 import type { Database } from "../db/client";
 import { categories, categoryRules, merchants, transactionLinks, transactions } from "../db/schema";
 import { DrizzleSettleUpRepository } from "../loans";
+import { DrizzleRemittanceRepository } from "../remittances";
 
 export class DrizzleCategorisationRepository implements CategorisationRepository {
   private readonly settleUps: DrizzleSettleUpRepository;
+  readonly remittances: DrizzleRemittanceRepository;
 
   constructor(private readonly db: Database) {
     this.settleUps = new DrizzleSettleUpRepository(db);
+    this.remittances = new DrizzleRemittanceRepository(db);
   }
 
   loanRecords() {

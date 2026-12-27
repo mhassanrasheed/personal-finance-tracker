@@ -15,6 +15,7 @@ const tx = (sentOn: string, paidMinor: number, x: Partial<Remittance> = {}): Rem
   notes: null,
   fundingTransactionId: null,
   fundingAccount: null,
+  refunded: false,
   ...x,
 });
 

@@ -1,8 +1,9 @@
-import { and, asc, count, desc, eq, inArray, isNull, max, min, ne, or } from "drizzle-orm";
+import { and, asc, count, desc, eq, inArray, isNull, max, min, ne, or, sql } from "drizzle-orm";
 import type { ConnectionRepository, ConnectionSummary, OtherAccount } from "@/domain/connections";
+import { APP_TIME_ZONE } from "@/domain/importing";
 import type { Integration } from "@/domain/model/values";
 import type { Database } from "../db/client";
-import { accounts, balanceSnapshots, connections, institutions, transactions } from "../db/schema";
+import { accounts, balanceSnapshots, connections, importFiles, institutions, transactions } from "../db/schema";
 
 export class DrizzleConnectionRepository implements ConnectionRepository {
   constructor(private readonly db: Database) {}
@@ -70,6 +71,9 @@ export class DrizzleConnectionRepository implements ConnectionRepository {
         transactions: count(transactions.id),
         firstDay: min(transactions.localDate),
         lastDay: max(transactions.localDate),
+        lastImportedOn: sql<string | null>`(
+          select to_char(max(${importFiles.importedAt}) at time zone ${APP_TIME_ZONE}, 'YYYY-MM-DD') from ${importFiles} where ${importFiles.accountId} = ${accounts.id}
+        )`,
       })
       .from(accounts)
       .innerJoin(connections, eq(connections.id, accounts.connectionId))

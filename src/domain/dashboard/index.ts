@@ -14,6 +14,7 @@ export {
   periodEnd,
   periodStart,
   type PeriodTotals,
+  sentAbroadOf,
   shiftPeriod,
   spendOf,
   TREND_LENGTH,

@@ -26,7 +26,7 @@ function fakeAdapter(integration: Integration, accountId: string, txs: ProviderT
     integration,
     listAccounts: async () => [{ externalId: accountId, type: "current", currency: "GBP", displayName: "Live", isLiability: false }],
     fetchBalances: async () => [],
-    fetchTransactions: async () => txs,
+    fetchTransactions: async (_c, _a, w) => ({ transactions: txs, completeFrom: w.since }),
     consentStatus: async () => ({ status: "active" }),
   };
 }

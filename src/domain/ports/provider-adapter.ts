@@ -86,6 +86,15 @@ export interface FetchWindow {
   until?: Date;
 }
 
+export interface FetchedTransactions {
+  transactions: ProviderTransaction[];
+  /**
+   * The answer holds everything the provider has from this moment on, so a row missing from it is gone.
+   * Later than the window's `since` when the provider doesn't serve that far back; null when it can't be sure.
+   */
+  completeFrom: Date | null;
+}
+
 export interface ConsentInfo {
   status: "active" | "expiring" | "expired" | "revoked";
   expiresAt?: Date;
@@ -115,9 +124,9 @@ export interface ProviderAdapter {
     creds: ProviderCredentials,
     accountExternalId: string,
     window: FetchWindow,
-  ): Promise<ProviderTransaction[]>;
+  ): Promise<FetchedTransactions>;
   consentStatus(creds: ProviderCredentials): Promise<ConsentInfo>;
-  /** Optional: pots or spaces in these accounts (Monzo pots, Starling spaces). */
+  /** Optional: pots or spaces in these current accounts (Monzo pots, Starling spaces). */
   fetchPots?(creds: ProviderCredentials, accountExternalIds: string[]): Promise<ProviderPot[]>;
   /** Optional: refresh short-lived tokens (Monzo). Returns new credentials to re-encrypt. */
   refresh?(creds: ProviderCredentials): Promise<ProviderCredentials>;

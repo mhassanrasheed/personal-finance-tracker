@@ -20,7 +20,7 @@ export function kindFromCategory({ amountMinor, categorySlug: slug, categoryIsSp
   const out = amountMinor < 0;
   if (categoryIsSpending) return out ? "bank_transfer_out" : "refund";
   if (inFamily(slug, "income")) return out ? "other" : "income";
-  if (inFamily(slug, "international-transfers")) return out ? "remittance" : "other";
+  if (inFamily(slug, "international-transfers")) return "remittance"; // money in is a transfer that came back
   if (slug === "transfers") return "internal_transfer";
   if (slug === "savings-investments") return "savings_transfer";
   if (slug === "debt-repayments") return "card_repayment";

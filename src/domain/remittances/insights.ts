@@ -1,7 +1,8 @@
 import type { ClaimedName, SavedPerson } from "../loans/ledger";
 import { nameKey, NO_NAME, readableName } from "../loans/names";
 import { REMITTANCE_PURPOSES, type RemittancePurpose } from "../model/values";
-import { effectiveRateOf, type Remittance, totalPaidMinor } from "./remittance";
+import type { RemittanceRefund } from "./refunds";
+import { effectiveRateOf, type Remittance, totalPaidMinor, yearToDate } from "./remittance";
 
 /** How many months the monthly chart shows, ending with the current one. */
 export const INSIGHT_MONTHS = 12;
@@ -19,10 +20,10 @@ export interface PeriodInsight {
   /** "2030" or "2030-04". */
   key: string;
   count: number;
-  /** Paid, fees included. */
+  /** Paid, fees included, less what came back in the period. */
   paidMinor: number;
   feeMinor: number;
-  /** Paid for each purpose, fees included. */
+  /** The same for each purpose. */
   byPurpose: ByPurpose;
   /** Paid less loans: what the Overview and Savings call sent home. */
   sentHomeMinor: number;
@@ -109,28 +110,33 @@ export interface HomeExpenses {
 
 /**
  * Money sent for home expenses each year. Finished years compare with the whole year before; the current
- * year compares with last year up to the same day, and averages over the months so far.
+ * year compares with last year up to the same day, and averages over the months so far. Money that came back
+ * comes off the month it arrived.
  */
-export function homeExpenses(list: readonly Remittance[], today: string): HomeExpenses {
+export function homeExpenses(list: readonly Remittance[], today: string, refunds: readonly RemittanceRefund[] = []): HomeExpenses {
   const rows = list.filter((r) => r.purpose === "home" && r.sentOn <= today);
   const all = list.filter((r) => r.sentOn <= today);
   const year = today.slice(0, 4);
-  const sum = (rs: readonly Remittance[]) => rs.reduce((s, r) => s + totalPaidMinor(r), 0);
-  const inYear = (rs: readonly Remittance[], y: string, upTo = "12-31") => rs.filter((r) => r.sentOn.startsWith(y) && r.sentOn.slice(5) <= upTo);
-  const years = [...new Set(rows.map((r) => r.sentOn.slice(0, 4)))].sort().reverse();
+  const returned = refunds.filter((r) => r.localDate <= today);
+  const returnedHome = returned.filter((r) => r.purpose === "home");
+  /** Sent on days starting with `prefix`, up to a day of the year, less what came back on them. */
+  const net = (rs: readonly Remittance[], back: readonly RemittanceRefund[], prefix: string, upTo = "12-31") => {
+    const within = (d: string) => d.startsWith(prefix) && d.slice(5) <= upTo;
+    return rs.reduce((s, r) => s + (within(r.sentOn) ? totalPaidMinor(r) : 0), 0) - back.reduce((s, r) => s + (within(r.localDate) ? r.amountMinor : 0), 0);
+  };
+  const years = [...new Set([...rows.map((r) => r.sentOn), ...returnedHome.map((r) => r.localDate)].map((d) => d.slice(0, 4)))].sort().reverse();
   return {
     years: years.map((y) => {
       const soFar = y === year;
-      const own = inYear(rows, y);
-      const paidMinor = sum(own);
+      const paidMinor = net(rows, returnedHome, y);
       const months = soFar ? Number(today.slice(5, 7)) : 12;
       const prev = String(Number(y) - 1);
-      const before = sum(inYear(rows, prev, soFar ? today.slice(5) : "12-31"));
-      const total = sum(inYear(all, y));
+      const before = net(rows, returnedHome, prev, soFar ? today.slice(5) : "12-31");
+      const total = net(all, returned, y);
       return {
         year: y,
         paidMinor,
-        count: own.length,
+        count: rows.filter((r) => r.sentOn.startsWith(y)).length,
         months,
         perMonthMinor: Math.round(paidMinor / months),
         change: before > 0 ? (paidMinor - before) / before : null,
@@ -143,8 +149,7 @@ export function homeExpenses(list: readonly Remittance[], today: string): HomeEx
       const last = y === year ? Number(today.slice(5, 7)) : 12;
       return Array.from({ length: last }, (_, i) => {
         const m = `${y}-${String(i + 1).padStart(2, "0")}`;
-        const own = rows.filter((r) => r.sentOn.startsWith(m));
-        return { month: m, paidMinor: sum(own), count: own.length };
+        return { month: m, paidMinor: net(rows, returnedHome, m), count: rows.filter((r) => r.sentOn.startsWith(m)).length };
       });
     },
   };
@@ -197,7 +202,7 @@ function addMonths(m: string, n: number): string {
   return d.toISOString().slice(0, 7);
 }
 
-function period(key: string, rows: readonly Remittance[]): PeriodInsight {
+function period(key: string, rows: readonly Remittance[], refunds: readonly RemittanceRefund[] = []): PeriodInsight {
   const byPurpose = noPurposes();
   let paidMinor = 0;
   let feeMinor = 0;
@@ -206,6 +211,10 @@ function period(key: string, rows: readonly Remittance[]): PeriodInsight {
     byPurpose[r.purpose] += paid;
     paidMinor += paid;
     feeMinor += r.feeMinor;
+  }
+  for (const r of refunds) {
+    byPurpose[r.purpose] -= r.amountMinor;
+    paidMinor -= r.amountMinor;
   }
   return { key, count: rows.length, paidMinor, feeMinor, byPurpose, sentHomeMinor: paidMinor - byPurpose.loan };
 }
@@ -242,34 +251,38 @@ function shares(rows: readonly IncomeMonth[], keyOf: (m: IncomeMonth) => string)
  * Trends in what you send home, from your recorded transfers (LemFi statements and ones added by hand).
  * Amounts are what you paid, fees included. Loans are shown as their own purpose but, as on the Overview
  * and Savings, aren't part of "sent home". Share of income uses Savings' months so the two pages agree.
+ * Money that came back comes off the period it arrived in; a transfer returned in full is left out of the lists
+ * of people, rates and biggest transfers, since it never got there.
  */
 export function remittanceInsights(
   list: readonly Remittance[],
-  opts: { today: string; people?: readonly SavedPerson[]; names?: readonly ClaimedName[]; income?: readonly IncomeMonth[] },
+  opts: { today: string; people?: readonly SavedPerson[]; names?: readonly ClaimedName[]; income?: readonly IncomeMonth[]; refunds?: readonly RemittanceRefund[] },
 ): RemittanceInsights {
   const { today } = opts;
   const rows = list.filter((r) => r.sentOn <= today);
+  const refunds = (opts.refunds ?? []).filter((r) => r.localDate <= today);
+  const arrived = rows.filter((r) => !r.refunded);
   const year = today.slice(0, 4);
-  const previousYear = String(Number(year) - 1);
 
   const byYear = groupBy(rows, (r) => r.sentOn.slice(0, 4));
-  const yearKeys = [...byYear.keys()].sort().reverse();
+  const backByYear = groupBy(refunds, (r) => r.localDate.slice(0, 4));
+  const inYear = (y: string) => period(y, byYear.get(y) ?? [], backByYear.get(y));
+  const yearKeys = [...new Set([...byYear.keys(), ...backByYear.keys()])].sort().reverse();
   const years: YearInsight[] = yearKeys.map((key) => {
-    const p = period(key, byYear.get(key)!);
-    const before = byYear.get(String(Number(key) - 1));
-    const beforePaid = before ? period("", before).paidMinor : 0;
+    const p = inYear(key);
+    const beforePaid = inYear(String(Number(key) - 1)).paidMinor;
     return { ...p, change: beforePaid > 0 ? (p.paidMinor - beforePaid) / beforePaid : null, feeShare: ratio(p.feeMinor, p.paidMinor) };
   });
 
   const byMonth = groupBy(rows, (r) => month(r.sentOn));
+  const backByMonth = groupBy(refunds, (r) => month(r.localDate));
   const current = month(today);
-  const months = Array.from({ length: INSIGHT_MONTHS }, (_, i) => addMonths(current, i - INSIGHT_MONTHS + 1)).map((m) => period(m, byMonth.get(m) ?? []));
+  const months = Array.from({ length: INSIGHT_MONTHS }, (_, i) => addMonths(current, i - INSIGHT_MONTHS + 1)).map((m) => period(m, byMonth.get(m) ?? [], backByMonth.get(m)));
 
-  const thisYear = byYear.get(year) ?? [];
-  const lastYear = byYear.get(previousYear) ?? [];
+  const soFar = yearToDate(rows, today, refunds);
   const sum = (rs: readonly Remittance[]) => rs.reduce((s, r) => s + totalPaidMinor(r), 0);
-  const ytdPaid = sum(thisYear);
-  const previousSoFarMinor = sum(lastYear.filter((r) => r.sentOn.slice(5) <= today.slice(5)));
+  const ytdPaid = soFar.current?.paidMinor ?? 0;
+  const { previousSoFarMinor, previousMinor } = soFar;
 
   const paid = rows.map(totalPaidMinor).sort((a, b) => a - b);
   const days = rows.map((r) => Number(r.sentOn.slice(8, 10))).sort((a, b) => a - b);
@@ -293,7 +306,7 @@ export function remittanceInsights(
     .map(({ month: m, p }) => ({ month: m, feeShare: p.feeMinor / p.paidMinor }))
     .sort((a, b) => a.feeShare - b.feeShare || a.month.localeCompare(b.month));
 
-  const points: RatePoint[] = rows
+  const points: RatePoint[] = arrived
     .map((r) => ({ sentOn: r.sentOn, rate: effectiveRateOf(r), paidMinor: totalPaidMinor(r) }))
     .filter((p): p is RatePoint => p.rate !== null)
     .sort((a, b) => a.sentOn.localeCompare(b.sentOn));
@@ -307,7 +320,7 @@ export function remittanceInsights(
 
   const people = opts.people ?? [];
   const names = opts.names ?? [];
-  const recipients: Recipient[] = [...groupBy(rows, (r) => recipientOf(r.recipientName, people, names).key)]
+  const recipients: Recipient[] = [...groupBy(arrived, (r) => recipientOf(r.recipientName, people, names).key)]
     .map(([key, rs]) => {
       const p = period(key, rs);
       const mainPurpose = REMITTANCE_PURPOSES.reduce((best, x) => (p.byPurpose[x] > p.byPurpose[best] ? x : best), REMITTANCE_PURPOSES[0]);
@@ -330,9 +343,9 @@ export function remittanceInsights(
     yearToDate: {
       year,
       paidMinor: ytdPaid,
-      count: thisYear.length,
+      count: soFar.current?.count ?? 0,
       previousSoFarMinor,
-      previousMinor: sum(lastYear),
+      previousMinor,
       change: previousSoFarMinor > 0 ? (ytdPaid - previousSoFarMinor) / previousSoFarMinor : null,
     },
     income: {
@@ -349,9 +362,9 @@ export function remittanceInsights(
         }
       : null,
     fees: { withFee: rows.filter((r) => r.feeMinor > 0).length, cheapest: feeMonths[0] ?? null, dearest: feeMonths.length > 1 ? feeMonths[feeMonths.length - 1]! : null },
-    rates: { points, months: rateMonths, best: byRate[0] ?? null, worst: byRate.length > 1 ? byRate[byRate.length - 1]! : null, unknown: rows.length - points.length },
+    rates: { points, months: rateMonths, best: byRate[0] ?? null, worst: byRate.length > 1 ? byRate[byRate.length - 1]! : null, unknown: arrived.length - points.length },
     recipients,
-    biggest: [...rows].sort((a, b) => totalPaidMinor(b) - totalPaidMinor(a) || b.sentOn.localeCompare(a.sentOn)).slice(0, BIGGEST_TRANSFERS),
+    biggest: [...arrived].sort((a, b) => totalPaidMinor(b) - totalPaidMinor(a) || b.sentOn.localeCompare(a.sentOn)).slice(0, BIGGEST_TRANSFERS),
     total: rows.length,
   };
 }

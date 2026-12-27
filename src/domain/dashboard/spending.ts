@@ -1,5 +1,5 @@
 import type { TxKind } from "../model/values";
-import { INCOME_KINDS, REMITTANCE_KINDS, SPENDING_KINDS, SPENDING_OFFSET_KINDS } from "../transactions/kinds";
+import { INCOME_KINDS, NEUTRAL_KINDS, REMITTANCE_KINDS, SPENDING_KINDS, SPENDING_OFFSET_KINDS } from "../transactions/kinds";
 
 /** How the dashboard groups days. Weeks start on Monday. */
 export const PERIODS = ["day", "week", "month"] as const;
@@ -52,7 +52,7 @@ export interface PeriodTotals {
   spentMinor: number;
   /** Income and interest earned. */
   inMinor: number;
-  /** Sent abroad (LemFi). */
+  /** Sent abroad (LemFi), less what came back in the period. */
   sentAbroadMinor: number;
 }
 
@@ -127,13 +127,22 @@ export function isMoneyIn(r: Pick<DashboardRow, "kind" | "amountMinor" | "catego
   return !(r.categoryIsSpending === false && r.categorySlug !== null && r.categorySlug !== "income");
 }
 
+/**
+ * Money a row sent abroad, loans and fees included. Negative for money that came back: a refund from the transfer
+ * service, or money in you filed under money sent abroad whatever the bank called it.
+ */
+export function sentAbroadOf(r: Pick<DashboardRow, "kind" | "amountMinor" | "categorySlug">): number {
+  const cameBack = r.amountMinor > 0 && r.categorySlug === "international-transfers" && !NEUTRAL_KINDS.has(r.kind);
+  return REMITTANCE_KINDS.has(r.kind) || cameBack ? -r.amountMinor : 0;
+}
+
 function totalsFor(rows: readonly DashboardRow[], start: string, end: string): PeriodTotals {
   const t: PeriodTotals = { start, end, spentMinor: 0, inMinor: 0, sentAbroadMinor: 0 };
   for (const r of rows) {
     if (r.localDate < start || r.localDate > end) continue;
     t.spentMinor += spendOf(r);
     if (isMoneyIn(r)) t.inMinor += r.amountMinor;
-    if (REMITTANCE_KINDS.has(r.kind)) t.sentAbroadMinor -= r.amountMinor;
+    t.sentAbroadMinor += sentAbroadOf(r);
   }
   return t;
 }

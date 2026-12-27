@@ -63,6 +63,9 @@ export function TotalsTable({ totals, view }: { totals: RemittanceTotals; view: 
           {totals.all && !shortened && <TotalsRow label="All transfers" total={totals.all} className={ledgerTotalClass} />}
         </tbody>
       </table>
+      {totals.all && totals.all.refundedMinor > 0 && (
+        <p className="mt-3 text-xs text-muted">{formatMoney(totals.all.refundedMinor)} came back from LemFi. It is taken off the month it arrived.</p>
+      )}
     </Card>
   );
 }

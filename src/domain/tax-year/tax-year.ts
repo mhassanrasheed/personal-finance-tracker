@@ -1,4 +1,4 @@
-import { type DashboardRow, isMoneyIn, spendOf } from "../dashboard/spending";
+import { type DashboardRow, isMoneyIn, sentAbroadOf, spendOf } from "../dashboard/spending";
 import { type LedgerEntry, balanceChange, isMoneyOut } from "../loans";
 import { INCOME_LINES, incomeLineOf, loansAbroadOf, purposeOf, spendingKeyOf } from "../figures/figures";
 import { REMITTANCE_PURPOSES } from "../model/values";
@@ -62,7 +62,7 @@ export interface TaxYearSummary {
   spending: { totalMinor: number; byCategory: Line[] };
   /** Sent home as the Overview and Savings count it: bank payments to transfer services, loans left out. */
   sentHome: { totalMinor: number; byPurpose: Line[]; loansAbroadMinor: number };
-  /** What your recorded transfers add up to for the year (all purposes, fees included), bank history or not. */
+  /** What your recorded transfers add up to for the year (all purposes, fees included), bank history or not, less money that came back. */
   recordedTransfersMinor: number;
   recordedTransfers: number;
   /** Into investments less what came out. Part of what you kept. */
@@ -182,7 +182,7 @@ export function summariseTaxYear(input: TaxYearInput, year: TaxYear, through: st
       byPurpose: REMITTANCE_PURPOSES.map((p) => purposes.get(p)).filter((l): l is Line => Boolean(l && l.minor !== 0)),
       loansAbroadMinor,
     },
-    recordedTransfersMinor: recorded.reduce((s, r) => s + totalPaidMinor(r), 0),
+    recordedTransfersMinor: recorded.reduce((s, r) => s + totalPaidMinor(r), 0) + rows.reduce((s, r) => s + (r.amountMinor > 0 ? sentAbroadOf(r) : 0), 0),
     recordedTransfers: recorded.length,
     investedMinor,
     keptMinor,
