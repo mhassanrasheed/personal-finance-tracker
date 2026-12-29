@@ -28,6 +28,8 @@ export interface LoanEntry {
   received?: { currency: string; amountMinor: number | null };
   /** On transfers not linked to a bank payment: what left your account, fee included. */
   unlinkedTotalMinor?: number;
+  /** On transfers with a fee: what you paid with it. Splitwise may have the loan written down as that. */
+  paidMinor?: number;
 }
 
 /** The category loans live under, and its children. */

@@ -87,6 +87,7 @@ export class DrizzleLoanRepository implements LoanRepository {
       personId: null,
       received: { currency: receivedCurrency, amountMinor: receivedMinor },
       ...(fundingId === null && { unlinkedTotalMinor: r.amountMinor + feeMinor }),
+      ...(feeMinor > 0 && { paidMinor: r.amountMinor + feeMinor }),
     }));
   }
 

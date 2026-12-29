@@ -4,7 +4,7 @@ import { APP_TIME_ZONE } from "@/domain/importing";
 import type { RemittancePurpose } from "@/domain/model/values";
 import { sentAbroadOf } from "@/domain/dashboard";
 import { purposeOf } from "@/domain/figures";
-import { PURPOSE_CATEGORY, type RefundRepository, type RefundTie, type Remittance, type RemittanceRefund, type RemittanceInput, RemittanceInputError, type RemittanceRepository, type WaitingPayment } from "@/domain/remittances";
+import { PURPOSE_CATEGORY, type RefundRepository, type RefundTie, type Remittance, type RemittanceRefund, type RemittanceEdit, type RemittanceEditRepository, type RemittanceFill, type RemittanceInput, RemittanceInputError, type RemittanceRepository, type WaitingPayment } from "@/domain/remittances";
 import type { Database } from "../db/client";
 import { accounts, categories, remittances, transactions } from "../db/schema";
 import { dropAutoPairsOnRemittanceFunding } from "../transfers/drizzle-transfer-repository";
@@ -17,7 +17,14 @@ function isUniqueViolation(e: unknown): boolean {
   return false;
 }
 
-export class DrizzleRemittanceRepository implements RemittanceRepository, RefundRepository {
+/** Rupees per pound on the converted amount, as stored. */
+const fxRateOf = (r: { sendAmountMinor: number; receiveAmountMinor: number | null }) =>
+  r.receiveAmountMinor !== null && r.sendAmountMinor > 0 ? (r.receiveAmountMinor / r.sendAmountMinor).toFixed(6) : null;
+
+/** Noon UK time keeps the day the same whatever the clock change. */
+const noonOn = (day: string) => sql`(${day}::date + time '12:00') at time zone ${APP_TIME_ZONE}` as unknown as Date;
+
+export class DrizzleRemittanceRepository implements RemittanceRepository, RemittanceEditRepository, RefundRepository {
   constructor(private readonly db: Database) {}
 
   async list(): Promise<Remittance[]> {
@@ -139,14 +146,13 @@ export class DrizzleRemittanceRepository implements RemittanceRepository, Refund
           fundingTransactionId: input.fundingTransactionId,
           provider: "lemfi",
           providerReference: input.reference,
-          // Noon UK time keeps the day the same whatever the clock change.
-          sentAt: sql`(${input.sentOn}::date + time '12:00') at time zone ${APP_TIME_ZONE}` as unknown as Date,
+          sentAt: noonOn(input.sentOn),
           sendAmountMinor: input.sendAmountMinor,
           sendCurrency: "GBP",
           feeMinor: input.feeMinor,
           receiveAmountMinor: input.receiveAmountMinor,
           receiveCurrency: input.receiveCurrency,
-          fxRate: input.receiveAmountMinor !== null && input.sendAmountMinor > 0 ? (input.receiveAmountMinor / input.sendAmountMinor).toFixed(6) : null,
+          fxRate: fxRateOf(input),
           recipientName: input.recipientName,
           purpose: input.purpose,
           status: "completed",
@@ -160,6 +166,47 @@ export class DrizzleRemittanceRepository implements RemittanceRepository, Refund
       if (isUniqueViolation(e)) throw new RemittanceInputError("A remittance with that reference or bank payment is already recorded.");
       throw e;
     }
+  }
+
+  async update(id: string, edit: RemittanceEdit): Promise<boolean> {
+    try {
+      const rows = await this.db
+        .update(remittances)
+        .set({
+          sentAt: noonOn(edit.sentOn),
+          sendAmountMinor: edit.sendAmountMinor,
+          feeMinor: edit.feeMinor,
+          receiveAmountMinor: edit.receiveAmountMinor,
+          fxRate: fxRateOf(edit),
+          recipientName: edit.recipientName,
+          providerReference: edit.reference,
+          fundingTransactionId: edit.fundingTransactionId,
+          updatedAt: new Date(),
+        })
+        .where(eq(remittances.id, id))
+        .returning({ id: remittances.id });
+      if (rows.length && edit.fundingTransactionId) await dropAutoPairsOnRemittanceFunding(this.db, [edit.fundingTransactionId]);
+      return rows.length === 1;
+    } catch (e) {
+      if (isUniqueViolation(e)) throw new RemittanceInputError("Another remittance already has that reference or bank payment.");
+      throw e;
+    }
+  }
+
+  async fill(rows: readonly RemittanceFill[]): Promise<number> {
+    return this.db.transaction(async (tx) => {
+      const now = new Date();
+      let changed = 0;
+      for (const r of rows) {
+        const done = await tx
+          .update(remittances)
+          .set({ sendAmountMinor: r.sendAmountMinor, feeMinor: r.feeMinor, receiveAmountMinor: r.receiveAmountMinor, fxRate: fxRateOf(r), updatedAt: now })
+          .where(and(eq(remittances.id, r.id), isNull(remittances.receiveAmountMinor)))
+          .returning({ id: remittances.id });
+        changed += done.length;
+      }
+      return changed;
+    });
   }
 
   async setPurpose(remittanceId: string, purpose: RemittancePurpose, sameRecipient: boolean): Promise<number> {

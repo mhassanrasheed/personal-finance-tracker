@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { Card, EmptyState, formatMoney, LeadFigure, SideFigure, SideFigures } from "@/components/ui";
 import { type HomeExpenses, PURPOSE_LABELS, type RemittanceInsights, type RemittanceView, TOP_RECIPIENTS, totalPaidMinor } from "@/domain/remittances";
 import { formatDate, transfers } from "../format";
@@ -326,9 +327,16 @@ export function InsightsView({ s, home, view }: { s: RemittanceInsights; home: H
             <h2 className="text-sm font-medium">Rupees for each pound</h2>
           )}
           <p className="mt-4 text-xs text-muted">
-            {s.rates.unknown === 0
-              ? "Every transfer has the rupees received."
-              : `${transfers(s.rates.unknown)} of ${s.total} ${s.rates.unknown === 1 ? "has" : "have"} no rupees received entered and ${s.rates.unknown === 1 ? "is" : "are"} left out. LemFi's statement doesn't show them; add them on a transfer to see its rate.`}
+            {s.rates.unknown === 0 ? (
+              "Every transfer has the rupees received."
+            ) : (
+              <>
+                {`${transfers(s.rates.unknown)} of ${s.total} ${s.rates.unknown === 1 ? "has" : "have"} no rupees received entered and ${s.rates.unknown === 1 ? "is" : "are"} left out. LemFi's statement doesn't show them.`}{" "}
+                <Link href="/remittances/rupees" className="text-accent hover:underline">
+                  Enter the rupees
+                </Link>
+              </>
+            )}
           </p>
       </Card>
     </div>

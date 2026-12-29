@@ -20,6 +20,19 @@ export {
   type YearToDate,
   yearToDate,
 } from "./remittance";
+export {
+  editRemittance,
+  FillError,
+  type FillEntry,
+  fillRemittances,
+  isFromStatement,
+  isPaidSettled,
+  missingRupees,
+  type RemittanceEdit,
+  type RemittanceEditRepository,
+  type RemittanceFill,
+  typedRate,
+} from "./edit";
 export { matchRefunds, REFUND_DAYS, type RefundRepository, type RefundTie, type RemittanceRefund, tieRefunds, withTransferPurposes } from "./refunds";
 export { groupHistory, type HistoryYear, parseRemittanceView, RECENT_TRANSFERS, remittanceHref, type RemittanceView, TOTALS_BY, type TotalsBy } from "./view";
 export {

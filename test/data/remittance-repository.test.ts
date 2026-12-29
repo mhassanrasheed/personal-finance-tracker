@@ -1,11 +1,11 @@
 import { eq } from "drizzle-orm";
 import { beforeEach, describe, expect, it } from "vitest";
 import type { Database } from "../../src/data/db/client";
-import { accounts, categories, connections, transactions } from "../../src/data/db/schema";
-import { DrizzleRemittanceRepository } from "../../src/data/remittances";
+import { accounts, categories, connections, remittances, transactions } from "../../src/data/db/schema";
+import { DrizzleLemfiImportRepository, DrizzleRemittanceRepository } from "../../src/data/remittances";
 import { DrizzleReferenceDataRepository } from "../../src/data/repositories/drizzle-reference-data-repository";
 import { seedReferenceData } from "../../src/domain/reference-data";
-import { recordRemittance, RemittanceInputError, type RemittanceInput } from "../../src/domain/remittances";
+import { editRemittance, fillRemittances, importLemfiStatement, type LemfiStatementRow, recordRemittance, RemittanceInputError, type RemittanceInput } from "../../src/domain/remittances";
 import { createTestDb } from "../helpers/db";
 
 describe("DrizzleRemittanceRepository (PGlite)", () => {
@@ -94,5 +94,39 @@ describe("DrizzleRemittanceRepository (PGlite)", () => {
     const [friends] = await db.select().from(categories).where(eq(categories.slug, "international-transfers.friends"));
     expect(t).toMatchObject({ categoryId: friends!.id, categorySource: "user", needsReview: false });
     expect(await repo.setPurpose("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", "home", true)).toBe(0);
+  });
+
+  it("keeps what you entered, the bank payment and the purpose when a statement is imported again", async () => {
+    const pay = await payment("2030-03-10", -50000);
+    const statement: LemfiStatementRow[] = [
+      { type: "top_up", at: "2030-03-10T10:00", amountMinor: 50000, bank: null, last4: null },
+      { type: "sent", at: "2030-03-10T10:01", amountMinor: 50000, recipient: "Example Person" },
+      { type: "sent", at: "2030-03-20T10:01", amountMinor: 20000, recipient: "Example Person" },
+    ];
+    const imports = new DrizzleLemfiImportRepository(db);
+    await importLemfiStatement(imports, statement);
+    const [second, first] = await repo.list();
+    await repo.setPurpose(first!.id, "loan", false);
+
+    await editRemittance(repo, first!.id, { fee: "1.99", received: "185000" }, "2030-12-31");
+    expect(await fillRemittances(repo, [{ id: first!.id, received: "1", fee: "" }, { id: second!.id, received: "74000", fee: "" }], "2030-12-31")).toBe(1);
+    const after = await repo.list();
+    expect(after).toEqual([
+      { ...second!, receiveAmountMinor: 7_400_000 },
+      { ...first!, sendAmountMinor: 49801, feeMinor: 199, receiveAmountMinor: 18_500_000, purpose: "loan", fundingTransactionId: pay },
+    ]);
+    expect((await db.select({ rate: remittances.fxRate }).from(remittances)).map((r) => r.rate).sort()).toEqual(["370.000000", "371.478484"]);
+
+    expect(await importLemfiStatement(imports, statement)).toMatchObject({ added: 0, alreadyRecorded: 2 });
+    expect(await repo.list()).toEqual(after);
+  });
+
+  it("won't overwrite rupees entered since, take another transfer's reference, or change one that's gone", async () => {
+    const id = await repo.create(input());
+    expect(await repo.fill([{ id, sendAmountMinor: 1, feeMinor: 0, receiveAmountMinor: 1 }])).toBe(0);
+    const other = await repo.create(input({ reference: "REF-1", receiveAmountMinor: null }));
+    await expect(repo.update(id, input({ reference: "REF-1" }))).rejects.toThrow(RemittanceInputError);
+    expect(await repo.remove(other)).toBe(true);
+    expect(await repo.update(other, input())).toBe(false);
   });
 });

@@ -1,7 +1,7 @@
 import "server-only";
 import { DrizzleDashboardRepository, DrizzleLoanRepository, DrizzleRemittanceRepository, getDb } from "@/data";
 import { todayUk } from "@/domain/importing";
-import { homeExpenses, remittanceInsights, summariseRemittances, withTransferPurposes, yearToDate } from "@/domain/remittances";
+import { homeExpenses, missingRupees, remittanceInsights, summariseRemittances, withTransferPurposes, yearToDate } from "@/domain/remittances";
 import { loadSavings } from "@/domain/savings";
 import { sharedDashboard } from "@/domain/shared-spending";
 import { requireSession } from "@/features/auth";
@@ -13,6 +13,12 @@ export async function loadRemittances() {
   const [list, waiting, back] = await Promise.all([repo.list(), repo.waitingPayments(), repo.refunds()]);
   const refunds = withTransferPurposes(list, back, waiting);
   return { list, waiting, year: yearToDate(list, todayUk(), refunds), totals: summariseRemittances(list, refunds) };
+}
+
+/** Transfers with no rupees entered, newest first. */
+export async function loadMissingRupees() {
+  await requireSession();
+  return missingRupees(await new DrizzleRemittanceRepository(getDb()).list());
 }
 
 /** Trends in what you send home. Share of income uses the Savings page's months, so the two pages agree. */

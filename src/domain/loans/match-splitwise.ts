@@ -24,7 +24,7 @@ function couldHaveDelivered(transfer: LoanEntry, shared: LoanEntry): boolean {
 
 function sameMoney(payment: LoanEntry, shared: LoanEntry): boolean {
   if (Math.sign(balanceChange(payment)) !== Math.sign(balanceChange(shared))) return false;
-  return payment.currency === shared.currency ? payment.amountMinor === shared.amountMinor : couldHaveDelivered(payment, shared);
+  return payment.currency === shared.currency ? shared.amountMinor === payment.amountMinor || shared.amountMinor === payment.paidMinor : couldHaveDelivered(payment, shared);
 }
 
 /**

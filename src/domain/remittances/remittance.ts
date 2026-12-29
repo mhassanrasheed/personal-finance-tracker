@@ -103,6 +103,14 @@ function money(v: unknown, what: string, allowZero = false): number {
   return m;
 }
 
+/** Rupees per pound outside these can only be a slip, such as a nought too many. Kept wide so it never needs updating. */
+const POSSIBLE_RATE = { min: 100, max: 1000 };
+
+function checkRate(paidMinor: number, receivedMinor: number) {
+  const rate = receivedMinor / paidMinor;
+  if (rate < POSSIBLE_RATE.min || rate > POSSIBLE_RATE.max) throw new RemittanceInputError(`That makes Rs ${rate.toFixed(2)} to £1. Check the rupees received.`);
+}
+
 /**
  * Reads the form. You enter what you paid (as the bank shows it), the fee and the rupees received;
  * the converted amount is what you paid less the fee.
@@ -115,6 +123,7 @@ export function parseRemittanceInput(form: Record<string, unknown>, today: strin
   const fee = money(form.fee || "0", "the fee", true);
   if (fee >= paid) throw new RemittanceInputError("The fee must be less than what you paid.");
   const received = typeof form.received === "string" && form.received.trim() !== "" ? money(form.received, "the rupees received") : null;
+  if (received !== null) checkRate(paid, received);
   const purpose = isRemittancePurpose(form.purpose) ? form.purpose : "home";
   const funding = typeof form.fundingTransactionId === "string" && form.fundingTransactionId !== "" ? form.fundingTransactionId : null;
   return {

@@ -11,7 +11,8 @@ export function RateChart({ months }: { months: RateMonth[] }) {
   const hi = Math.max(lo + 5, Math.ceil(Math.max(...rates) / 5) * 5);
   const step = Math.max(5, Math.ceil((hi - lo) / 4 / 5) * 5);
   const ticks: number[] = [];
-  for (let t = lo; t <= hi; t += step) ticks.push(t);
+  // The last line sits at or above the best month, so the line never leaves the chart.
+  for (let t = lo; t < hi + step; t += step) ticks.push(t);
   const top = ticks.at(-1)!;
   const y = (r: number) => ((r - lo) / (top - lo || 1)) * 100;
   const x = (i: number) => (months.length === 1 ? 50 : (i / (months.length - 1)) * 100);

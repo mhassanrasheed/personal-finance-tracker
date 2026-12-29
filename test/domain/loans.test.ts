@@ -306,6 +306,12 @@ describe("matchSplitwise", () => {
   it("reads what a Splitwise entry was", () => {
     expect([splitwiseType(1, false), splitwiseType(-1, false), splitwiseType(1, true), splitwiseType(-1, true)]).toEqual(["lent", "borrowed", "repaying", "paid_back"]);
   });
+
+  it("still matches a transfer in pounds once its fee is taken out", () => {
+    const sent = entry("Sam", "2030-01-03", "lent", 49801, { source: "remittance", paidMinor: 50000 });
+    for (const written of [49801, 50000]) expect(left(sent, shared("2030-01-03", "lent", written))).toEqual([["remittance", "lent", "2030-01-03", true]]);
+    expect(left(sent, shared("2030-01-03", "lent", 49900))).toHaveLength(2);
+  });
 });
 
 describe("a transfer home that isn't linked to its bank payment", () => {

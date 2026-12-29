@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { DrizzleCategorisationRepository, DrizzleLemfiImportRepository, DrizzleRemittanceRepository, getDb, readLemfiStatement, UnsupportedStatementError } from "@/data";
 import { categoriseTransactions } from "@/domain/categorisation";
 import { todayUk } from "@/domain/importing";
-import { importLemfiStatement, isRemittancePurpose, parseRemittanceInput, recordRemittance, RemittanceInputError, tieRefunds } from "@/domain/remittances";
+import { editRemittance, FillError, fillRemittances, importLemfiStatement, isRemittancePurpose, parseRemittanceInput, recordRemittance, RemittanceInputError, tieRefunds } from "@/domain/remittances";
 import { requireSession } from "@/features/auth";
 
 export type RemittanceFormState = { ok: true; message: string } | { ok: false; error: string } | null;
@@ -24,6 +24,48 @@ export async function addRemittance(_prev: RemittanceFormState, form: FormData):
   } catch (e) {
     if (e instanceof RemittanceInputError) return { ok: false, error: e.message };
     console.error("Remittance save failed:", e instanceof Error ? e.name : "unknown error");
+    return { ok: false, error: "Couldn't save. Please try again." };
+  }
+}
+
+/** Changes a transfer already recorded; its bank payment, purpose and import reference stay. */
+export async function editTransfer(_prev: RemittanceFormState, form: FormData): Promise<RemittanceFormState> {
+  await requireSession();
+  const id = form.get("id");
+  if (typeof id !== "string" || !UUID.test(id)) return { ok: false, error: "That transfer no longer exists." };
+  try {
+    const repo = new DrizzleRemittanceRepository(getDb());
+    const { linkedNow } = await editRemittance(repo, id, Object.fromEntries(form.entries()), todayUk());
+    await tieRefunds(repo); // the amount or day may have changed
+    revalidatePath("/", "layout");
+    return { ok: true, message: linkedNow ? "Saved, and matched to its bank payment." : "Saved." };
+  } catch (e) {
+    if (e instanceof RemittanceInputError) return { ok: false, error: e.message };
+    console.error("Remittance edit failed:", e instanceof Error ? e.name : "unknown error");
+    return { ok: false, error: "Couldn't save. Please try again." };
+  }
+}
+
+/** `rows` says what is wrong with each transfer, by id. */
+export type FillState = { ok: true; message: string } | { ok: false; error: string; rows?: Record<string, string> } | null;
+
+/** Saves the rupees and fees typed on the "Enter rupees received" page. */
+export async function saveRupees(_prev: FillState, form: FormData): Promise<FillState> {
+  await requireSession();
+  const text = (name: string) => {
+    const v = form.get(name);
+    return typeof v === "string" ? v : "";
+  };
+  const ids = [...form.keys()].filter((k) => k.startsWith("received:")).map((k) => k.slice("received:".length));
+  try {
+    const entries = ids.filter((id) => UUID.test(id)).map((id) => ({ id, received: text(`received:${id}`), fee: text(`fee:${id}`) }));
+    const saved = await fillRemittances(new DrizzleRemittanceRepository(getDb()), entries, todayUk());
+    if (saved === 0) return { ok: false, error: "Nothing to save yet. Enter the rupees for at least one transfer." };
+    revalidatePath("/", "layout");
+    return { ok: true, message: `Saved ${plural(saved, "transfer")}.` };
+  } catch (e) {
+    if (e instanceof FillError) return { ok: false, error: `Nothing saved yet: ${plural(Object.keys(e.rows).length, "row needs", "rows need")} another look.`, rows: e.rows };
+    console.error("Saving rupees failed:", e instanceof Error ? e.name : "unknown error");
     return { ok: false, error: "Couldn't save. Please try again." };
   }
 }
