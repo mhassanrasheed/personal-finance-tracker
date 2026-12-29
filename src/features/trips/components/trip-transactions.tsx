@@ -1,15 +1,18 @@
 import Link from "next/link";
 import { Button, cardClass, Field, formatMoney, LedgerRow, LedgerSection, Money, Select } from "@/components/ui";
 import { groupByDay, KIND_LABELS } from "@/domain/transactions";
-import { TRIP_SORTS, tripDayTotals, type TripRow, type TripSummary, type TripView, viewTripRows } from "@/domain/trips";
+import { type CountedRow, TRIP_SORTS, tripDayTotals, type TripPart, type TripRow, type TripSummary, type TripView, viewTripRows } from "@/domain/trips";
 import { type CategoryChoice, ChangeCategory } from "@/features/review";
 import { formatDay, formatWeekday, plural } from "./format";
+import { RemovePaymentButton } from "./payment-buttons";
 
 const ROWS_SHOWN = 100;
 
-function TripTransactionRow({ row: r, categories, showDate = false }: { row: TripRow; categories: CategoryChoice[]; showDate?: boolean }) {
+function TripTransactionRow({ row: r, categories, showDate = false }: { row: TripRow | CountedRow; categories: CategoryChoice[]; showDate?: boolean }) {
   const date = showDate && formatDay(r.localDate);
   const local = r.originalCurrency && r.originalAmountMinor !== null ? formatMoney(r.originalAmountMinor, r.originalCurrency) : null;
+  const added = "added" in r && r.added;
+  const share = r.shareMinor !== undefined && `Shared on Splitwise: your share, ${formatMoney(r.shareMinor, r.currency)}, is counted`;
   return (
     <LedgerRow
       title={r.description}
@@ -19,11 +22,24 @@ function TripTransactionRow({ row: r, categories, showDate = false }: { row: Tri
       category={<ChangeCategory transactionId={r.id} categoryId={r.categoryId ?? null} label={r.category ?? "Uncategorised"} categories={categories} />}
       side={r.account}
       phoneSide={[date, local ?? r.account].filter(Boolean).join(" · ")}
+      shared={
+        (added || share) && (
+          <>
+            {[added && "Added by you", share].filter(Boolean).join(" · ")}
+            {added && (
+              <>
+                {" · "}
+                <RemovePaymentButton transactionId={r.id} name={r.description} />
+              </>
+            )}
+          </>
+        )
+      }
     />
   );
 }
 
-/** The trip's counted transactions, by day, or as one plain list when sorted another way. */
+/** The trip's counted transactions: what you added, then by day, or one plain list when sorted another way. */
 export function TripTransactions({
   summary,
   view,
@@ -39,7 +55,10 @@ export function TripTransactions({
   showAllHref: string;
 }) {
   const rows = viewTripRows(summary, view);
-  const shown = rows.slice(0, ROWS_SHOWN);
+  const byDay = view.sort === "date";
+  const added = byDay ? rows.filter((r) => r.added) : [];
+  const rest = byDay ? rows.filter((r) => !r.added) : rows;
+  const shown = rest.slice(0, ROWS_SHOWN);
 
   return (
     <section id="transactions" aria-labelledby="transactions-title" className="scroll-mt-20 md:scroll-mt-4">
@@ -87,9 +106,16 @@ export function TripTransactions({
           </Button>
         </form>
       </div>
-      {view.sort === "date" ? (
+      {byDay ? (
         <div className={`overflow-hidden ${cardClass}`}>
-          {groupByDay(shown, tripDayTotals(rows)).map((d) => (
+          {added.length > 0 && (
+            <LedgerSection id="added" title="Added by you" totalLabel="Total added" total={formatMoney(added.reduce((n, r) => n + r.amountMinor, 0))}>
+              {added.map((r) => (
+                <TripTransactionRow key={r.id} row={r} categories={categories} showDate />
+              ))}
+            </LedgerSection>
+          )}
+          {groupByDay(shown, tripDayTotals(rest)).map((d) => (
             <LedgerSection
               key={d.day}
               id={`day-${d.day}`}
@@ -111,28 +137,28 @@ export function TripTransactions({
           ))}
         </ul>
       )}
-      {rows.length > shown.length && (
+      {rest.length > shown.length && (
         <p className="mt-2 text-xs text-muted">
-          Showing {shown.length} of {rows.length}
+          Showing {shown.length} of {rest.length}
         </p>
       )}
     </section>
   );
 }
 
-/** Subscriptions paid in the trip's dates. Listed so you can check them, never counted. */
-export function TripSubscriptions({ subscriptions, categories }: { subscriptions: TripSummary["subscriptions"]; categories: CategoryChoice[] }) {
+/** Payments left out of the trip's total, listed so you can check them. */
+export function TripLeftOut({ id, title, description, part, categories }: { id: string; title: string; description: string; part: TripPart; categories: CategoryChoice[] }) {
   return (
-    <section id="subscriptions" aria-labelledby="subscriptions-title" className="scroll-mt-20 md:scroll-mt-4">
+    <section id={id} aria-labelledby={`${id}-title`} className="scroll-mt-20 md:scroll-mt-4">
       <div className="mb-3 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-        <h2 id="subscriptions-title" className="text-base font-medium">
-          Subscriptions, not counted
+        <h2 id={`${id}-title`} className="text-base font-medium">
+          {title}
         </h2>
-        <p className="text-sm text-muted tabular-nums">{formatMoney(subscriptions.spentMinor)}</p>
+        <p className="text-sm text-muted tabular-nums">{formatMoney(part.spentMinor)}</p>
       </div>
-      <p className="mb-3 text-sm text-muted">Paid during the trip but left out of its total. Change a category to count one.</p>
+      <p className="mb-3 text-sm text-muted">{description}</p>
       <ul className={`divide-y divide-line ${cardClass}`}>
-        {subscriptions.rows.map((r) => (
+        {part.rows.map((r) => (
           <TripTransactionRow key={r.id} row={r} categories={categories} showDate />
         ))}
       </ul>

@@ -76,7 +76,7 @@ export function LedgerRow({
         <span className="md:hidden">{phoneSide}</span>
         <span className="hidden md:inline">{side}</span>
       </p>
-      {shared && <p className="col-span-full text-xs text-secondary md:order-last">{shared}</p>}
+      {shared && <div className="col-span-full text-xs text-secondary md:order-last">{shared}</div>}
     </li>
   );
 }

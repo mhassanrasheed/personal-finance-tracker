@@ -625,6 +625,34 @@ export const cardStatements = pgTable(
   (t) => [check("card_statements_owed", sql`${t.owedMinor} >= 0`)],
 );
 
+/** An account's balance at the end of a day, entered by hand because its bank gives none (e.g. CSV imports). */
+export const accountBalances = pgTable(
+  "account_balances",
+  {
+    accountId: uuid("account_id")
+      .notNull()
+      .references(() => accounts.id, { onDelete: "cascade" }),
+    day: date("day").notNull(),
+    /** Below zero when overdrawn. */
+    balanceMinor: bigint("balance_minor", { mode: "number" }).notNull(),
+    ...timestamps,
+  },
+  (t) => [primaryKey({ columns: [t.accountId, t.day] })],
+);
+
+/** What an investment was worth on a day, entered by hand, in pounds. Rows with the same name are one investment. */
+export const investmentValues = pgTable(
+  "investment_values",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    name: text("name").notNull(),
+    day: date("day").notNull(),
+    valueMinor: bigint("value_minor", { mode: "number" }).notNull(),
+    ...timestamps,
+  },
+  (t) => [uniqueIndex("investment_values_name_day_uq").on(t.name, t.day), check("investment_values_value", sql`${t.valueMinor} >= 0`)],
+);
+
 /** What each Splitwise expense cost and how much of it was yours. Settle-ups and expenses without you aren't kept. */
 export const splitwiseBills = pgTable(
   "splitwise_bills",
@@ -700,4 +728,22 @@ export const trips = pgTable(
     ...timestamps,
   },
   (t) => [index("trips_start_idx").on(t.startDate), check("trips_dates_ordered", sql`${t.endDate} >= ${t.startDate}`)],
+);
+
+/**
+ * Payments you added to a trip, such as flights booked at home. A payment is in one trip at most. Trips found
+ * from your spending aren't stored, so `day` (a day inside the trip) says which one it is; `trip_id` is set for
+ * your own trips.
+ */
+export const tripPayments = pgTable(
+  "trip_payments",
+  {
+    transactionId: uuid("transaction_id")
+      .primaryKey()
+      .references(() => transactions.id, { onDelete: "cascade" }),
+    tripId: uuid("trip_id").references(() => trips.id, { onDelete: "set null" }),
+    day: date("day").notNull(),
+    ...timestamps,
+  },
+  (t) => [index("trip_payments_trip_idx").on(t.tripId)],
 );

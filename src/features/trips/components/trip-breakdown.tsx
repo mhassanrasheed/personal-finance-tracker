@@ -6,6 +6,7 @@ export function TripBreakdown({
   title,
   items,
   totalMinor,
+  totalLabel = "Trip total",
   hrefFor,
   current,
   className = "",
@@ -13,6 +14,7 @@ export function TripBreakdown({
   title: string;
   items: (Breakdown | CountryBreakdown)[];
   totalMinor: number;
+  totalLabel?: string;
   /** Makes each line a link, e.g. to filter the list below by that category. */
   hrefFor?: (key: string) => string;
   /** The line being looked at. */
@@ -37,7 +39,7 @@ export function TripBreakdown({
         })}
       </ul>
       <dl className="mt-3 text-sm">
-        <LedgerTotal label="Total abroad" value={formatMoney(totalMinor)} />
+        <LedgerTotal label={totalLabel} value={formatMoney(totalMinor)} />
       </dl>
     </Card>
   );

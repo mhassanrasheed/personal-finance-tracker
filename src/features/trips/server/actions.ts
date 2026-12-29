@@ -3,8 +3,9 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { DrizzleTripRepository, getDb } from "@/data";
-import { parseTripInput, TripInputError } from "@/domain/trips";
+import { addToTrip, isAutoTripId, parseTripInput, TripInputError } from "@/domain/trips";
 import { requireSession } from "@/features/auth";
+import { tripRepository } from "./repository";
 
 export type TripFormState = { ok: false; error: string } | { ok: true; message: string } | null;
 
@@ -44,6 +45,35 @@ export async function updateTrip(_prev: TripFormState, form: FormData): Promise<
   revalidatePath("/trips");
   revalidatePath(`/trips/${id}`);
   return { ok: true, message: "Saved." };
+}
+
+/** Adds a payment made at home, such as a flight. Only the trip's total changes, never the Overview. */
+export async function addTripPayment(_prev: TripFormState, form: FormData): Promise<TripFormState> {
+  await requireSession();
+  const trip = form.get("trip");
+  const transaction = form.get("transaction");
+  if (typeof trip !== "string" || !(UUID.test(trip) || isAutoTripId(trip))) return { ok: false, error: "That trip no longer exists." };
+  if (typeof transaction !== "string" || !UUID.test(transaction)) return { ok: false, error: "That payment no longer exists." };
+  try {
+    await addToTrip(await tripRepository(), trip, transaction);
+  } catch (e) {
+    return failure(e, "payment add");
+  }
+  revalidatePath("/trips", "layout");
+  return { ok: true, message: "Added." };
+}
+
+export async function removeTripPayment(_prev: TripFormState, form: FormData): Promise<TripFormState> {
+  await requireSession();
+  const transaction = form.get("transaction");
+  if (typeof transaction !== "string" || !UUID.test(transaction)) return { ok: false, error: "That payment no longer exists." };
+  try {
+    await (await tripRepository()).removePayment(transaction);
+  } catch (e) {
+    return failure(e, "payment removal");
+  }
+  revalidatePath("/trips", "layout");
+  return { ok: true, message: "Removed." };
 }
 
 export async function deleteTrip(form: FormData): Promise<void> {

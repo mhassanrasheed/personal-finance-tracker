@@ -6,7 +6,11 @@ export interface TripYear {
   year: string;
   trips: TripOverview[];
   days: number;
+  /** What the trips cost, with what you added to them. */
   spentMinor: number;
+  /** The part you added, e.g. flights: a year without any isn't the full cost. */
+  addedMinor: number;
+  /** Spent abroad a day. */
   perDayMinor: number;
 }
 
@@ -21,7 +25,8 @@ export function groupTripsByYear(trips: readonly TripOverview[]): TripYear[] {
     .map(([year, list]) => {
       const days = list.reduce((n, t) => n + t.days, 0);
       const spentMinor = list.reduce((n, t) => n + t.spentMinor, 0);
-      return { year, trips: list, days, spentMinor, perDayMinor: Math.round(spentMinor / days) };
+      const abroadMinor = list.reduce((n, t) => n + t.abroadMinor, 0);
+      return { year, trips: list, days, spentMinor, addedMinor: spentMinor - abroadMinor, perDayMinor: Math.round(abroadMinor / days) };
     })
     .sort((a, b) => b.year.localeCompare(a.year));
 }

@@ -305,6 +305,26 @@ Migration 0008 adds its table. Reading the file: `src/domain/splitwise`; storage
 - **Forecast:** months until the balance is paid off at those rates; "not clearing at this rate" when new spending keeps up with repayments. "If I pay a month" tries another repayment, with and without new spending; nothing is saved. Interest and fees show only when the card has them; no rates are assumed. Monzo's API gives no Flex plan details, so Flex is forecast the same way.
 - Repayments stay moves between your own accounts: spending totals don't change.
 
+### Net worth: what you have less what you owe
+
+**Built:** `/net-worth`, and nowhere else: balances stay off the Overview. It adds up accounts, pots, investments and money owed to you, less cards and money you owe, in pounds; other currencies are listed but not converted. Cards, pots and loans use the same figures as their own pages. Logic: `src/domain/net-worth`; storage: `src/data/net-worth`.
+
+- **Entered by hand:** a balance for accounts whose bank gives none (`account_balances`, e.g. Barclays from CSV files), and what each investment is worth (`investment_values`), one a day, kept as a history (migration 0014).
+- **A value on any day** (`valueAt`): the last balance read or entered up to that day plus what moved since; before the first one, worked back from it. Money paid into an investment is added on until you enter a new value, so moving it out of the bank isn't a loss. A payment belongs to the investment it names, or to the only one there is; any other is pointed out as not counted. Growth shows only when you enter a value.
+- **Monthly history:** worked out on each visit, not stored, so imports and re-filed loans correct it. Up to 24 month ends, starting with the first month every account and card has transactions for: before that, money through the missing account would look like a gain or loss. An account that works back to nothing before its first transaction was new, and doesn't hold the start back. The line is dashed where balances were worked back.
+- **Gaps:** while an account has no balance, or money went into investments and none has a value, the page says what is missing and leaves the history out rather than show a false loss.
+
+### Safe to spend: what is left before payday
+
+**Built:** `/safe-to-spend`, and nowhere else: balances stay off the Overview. It adds up what your current accounts hold and takes off what is due to leave before the next payday, in date order with the balance after each. Nothing is stored. Logic: `src/domain/safe-to-spend`; storage: `src/data/safe-to-spend`.
+
+- **Balances** are read as on Net worth: the bank's, or the one you entered plus what moved since. Savings accounts and pots aren't counted.
+- **Payday** comes from payments filed as Salary (`income.salary`), the biggest of any within 10 days of each other. The day of the month that explains the most of them is used, moved to the working day before on weekends and English bank holidays. It needs two. Pay that is up to 5 days late on an account that is up to date still counts as next; `?until=` picks another day up to 62 days ahead.
+- **Bills and subscriptions** are the ones Subscriptions expects next, the day before payday included. Ones you haven't confirmed, late and stopped ones aren't taken off.
+- **Cards:** by default, the usual repayment (the middle day and amount of the last 6, never more than is owed on a card with a known balance), from the account that usually pays it. Seeing it on either side counts as paid. Payments made by card aren't taken off, as they leave with a later repayment. `?cards=owed` takes off everything owed on cards instead, and what is still to go on them.
+- **Accounts that aren't up to date:** a payment is taken off when its day is after the balance ends, or when the account's transactions cover the day and don't show it. A balance you entered later already has it taken off. An account with no balance is left out together with what it pays, and the page says so; it also says when a payday has passed on an account not imported since.
+- **Not taken off, but listed:** everyday spending, money sent home and invested (with the usual month's amount) and pots.
+
 ### Shared bills: only your share is spending
 
 **Built:** `/shared-bills`. Each Splitwise expense you are part of also keeps what it cost, what you paid and your share (`splitwise_bills`, migration 0010; settle-ups are never bills). Re-import the export once after migrating to fill it in. The rule lives in `src/domain/shared-spending`; every spending total reads rows through it.
@@ -330,12 +350,14 @@ Your decisions (kind, name) are in `recurring_choices` (migration 0009). Each ha
 
 ### Trips
 
-**Built (Milestone 3):** `/trips` finds trips automatically: runs of card payments and cash withdrawals abroad no more than 7 days apart, with at least 3 payments on 2 or more days (or a cash withdrawal), named by country and month ("Pakistan, Dec 2026"). Detected trips aren't stored; saving one with your own name or dates makes it yours, and your trips replace any detected trip they overlap. You can also add a trip by hand. A trip's total counts spending (purchases, cash, fees, less refunds) made outside the UK in those dates, so pound bills paid at home are left out and shown separately. Where a payment was made comes from:
+**Built (Milestone 3):** `/trips` finds trips automatically: runs of card payments and cash withdrawals abroad no more than 7 days apart, with at least 3 payments on 2 or more days (or a cash withdrawal), named by country and month ("Pakistan, Dec 2026"). Detected trips aren't stored; saving one with your own name or dates makes it yours, and your trips replace any detected trip they overlap. You can also add a trip by hand. A trip's total counts spending (purchases, cash, fees, less refunds) made outside the UK in those dates, so pound bills paid at home are left out and shown separately. What you add by hand, such as flights booked at home, counts too (below). Where a payment was made comes from:
 
 1. the shop's country as the provider reports it (`transactions.merchant_country`, ISO alpha-2): Monzo `merchant.address.country`, Starling's feed item `country`, the Amex CSV `Country` column. Only the country is kept; the rest of the address is still dropped. Migration 0004 fills it in for Starling rows already stored, and importing a CSV again fills it in for its rows (the file is otherwise still recognised and skipped).
 2. otherwise the foreign currency paid (PKR means Pakistan, TRY Türkiye; euros of unknown country show as "Euro area").
 
-Each trip leads with its total and shows it by category, country (with what you paid in local money) and account, then its transactions by day. Subscriptions are listed apart and never counted. The trips list compares years: a trip counts in the year it started, and trips whose dates overlap are each counted in full. Logic: `src/domain/trips`; storage: `src/data/trips`; pages: `src/features/trips`.
+Each trip leads with its total and shows it by category, country (with what you paid in local money) and account, then its transactions by day. Subscriptions are listed apart and never counted. So are payments abroad filed as something other than spending, such as money you lent: a trip counts a payment by the same rule as the Overview (`spendOf`). They still help find the trip, as they show you were there. The trips list compares years: a trip counts in the year it started, and trips whose dates overlap are each counted in full. Logic: `src/domain/trips`; storage: `src/data/trips`; pages: `src/features/trips`.
+
+**Costs from home:** a trip's page suggests payments filed under Travel around it, and searches spending from a year before to three months after by name, category or amount. Adding one counts it in the trip's cost, categories and accounts, not under a country or in the daily figure, which stay about spending there. Nothing is added by itself, and the Overview doesn't change: a flight still counts in the month it was paid. A payment is in one trip at most. They are stored in `trip_payments` (migration 0015) with a day inside the trip, because found trips aren't stored and their first and last day move. The payment belongs to your own trip it was added to, otherwise to the trip covering that day, or the nearest within 14 days (`claimsFor`). Saving a found trip as yours takes its added payments along.
 
 ### Pots
 

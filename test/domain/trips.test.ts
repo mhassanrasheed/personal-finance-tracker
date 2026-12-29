@@ -152,6 +152,9 @@ describe("listTripOverviews", () => {
       create: async () => t2023,
       update: async () => true,
       remove: async () => true,
+      addedPayments: async () => [],
+      addPayment: async () => {},
+      removePayment: async () => {},
       rowsBetween: async (s, e) => {
         calls.push([s, e]);
         return [
@@ -231,12 +234,15 @@ describe("detectTrips", () => {
       create: async () => trip,
       update: async () => true,
       remove: async () => true,
+      addedPayments: async () => [],
+      addPayment: async () => {},
+      removePayment: async () => {},
       rowsBetween: async () => rows,
     };
     const s = await findTrip(repo, autoTripId("2030-12-01", "2030-12-03"));
-    expect(s).toMatchObject({ trip: { name: "Pakistan, Dec 2030", auto: true }, spentMinor: 3000 });
+    expect(s?.summary).toMatchObject({ trip: { name: "Pakistan, Dec 2030", auto: true }, spentMinor: 3000 });
     // Its dates changed since (e.g. a payment was re-filed as a subscription): the trip covering them opens.
-    expect((await findTrip(repo, autoTripId("2030-12-01", "2030-12-04")))?.trip.id).toBe(autoTripId("2030-12-01", "2030-12-03"));
+    expect((await findTrip(repo, autoTripId("2030-12-01", "2030-12-04")))?.summary.trip.id).toBe(autoTripId("2030-12-01", "2030-12-03"));
     expect(await findTrip(repo, autoTripId("2031-06-01", "2031-06-04"))).toBeNull();
   });
 });
@@ -296,13 +302,13 @@ describe("subscriptions", () => {
 });
 
 describe("trip totals", () => {
-  const overview = (id: string, startDate: string, endDate: string, days: number, spentMinor: number) => ({ trip: { id, name: id, startDate, endDate }, days, spentMinor, countries: [] });
+  const overview = (id: string, startDate: string, endDate: string, days: number, spentMinor: number, abroadMinor = spentMinor) => ({ trip: { id, name: id, startDate, endDate }, days, spentMinor, abroadMinor, countries: [] });
 
   it("adds trips up by the year they started in, newest first", () => {
-    const years = groupTripsByYear([overview("c", "2030-12-28", "2031-01-06", 10, 5000), overview("b", "2030-04-01", "2030-04-10", 10, 1000), overview("a", "2029-12-01", "2029-12-20", 20, 4000)]);
-    expect(years.map((y) => [y.year, y.trips.map((t) => t.trip.id), y.days, y.spentMinor, y.perDayMinor])).toEqual([
-      ["2030", ["c", "b"], 20, 6000, 300],
-      ["2029", ["a"], 20, 4000, 200],
+    const years = groupTripsByYear([overview("c", "2030-12-28", "2031-01-06", 10, 5000, 3000), overview("b", "2030-04-01", "2030-04-10", 10, 1000), overview("a", "2029-12-01", "2029-12-20", 20, 4000)]);
+    expect(years.map((y) => [y.year, y.trips.map((t) => t.trip.id), y.days, y.spentMinor, y.addedMinor, y.perDayMinor])).toEqual([
+      ["2030", ["c", "b"], 20, 6000, 2000, 200],
+      ["2029", ["a"], 20, 4000, 0, 200],
     ]);
   });
 

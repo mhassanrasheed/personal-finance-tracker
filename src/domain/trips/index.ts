@@ -1,17 +1,24 @@
+export { addToTrip, anchorDay, type Candidates, candidatesFor, DAYS_AFTER, DAYS_BEFORE, openTrip } from "./added";
 export { countryName, countryOfCurrency, EURO_AREA, normaliseCountry, placeOf } from "./country";
 export { autoTripId, detectTrips, isAutoTripId, MAX_GAP_DAYS, mergeTrips, MIN_PAYMENTS } from "./detect";
 export { groupTripsByYear, shareOf, tripDayTotals, type TripYear } from "./totals";
 export {
+  type AddedPayment,
   type Breakdown,
+  claimsFor,
+  type CountedRow,
   type CountryBreakdown,
   daysInclusive,
   findTrip,
+  type FoundTrip,
   HOME_COUNTRY,
+  isCountable,
   isLeftOutOfTrips,
   isTripSpend,
   NOT_TRIP_CATEGORIES,
   listTripOverviews,
   MAX_TRIP_DAYS,
+  parseFind,
   parseTripInput,
   parseTripView,
   summariseTrip,
@@ -23,6 +30,7 @@ export {
   TRIP_SORTS,
   type TripView,
   type TripOverview,
+  type TripPart,
   type TripRepository,
   type TripRow,
   type TripSummary,

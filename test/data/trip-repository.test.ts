@@ -4,7 +4,7 @@ import type { PGlite } from "@electric-sql/pglite";
 import { eq } from "drizzle-orm";
 import { beforeEach, describe, expect, it } from "vitest";
 import type { Database } from "../../src/data/db/client";
-import { accounts, connections, rawTransactions, transactions } from "../../src/data/db/schema";
+import { accounts, categories, connections, rawTransactions, transactions } from "../../src/data/db/schema";
 import { DrizzleReferenceDataRepository } from "../../src/data/repositories/drizzle-reference-data-repository";
 import { DrizzleTripRepository } from "../../src/data/trips";
 import { seedReferenceData } from "../../src/domain/reference-data";
@@ -28,7 +28,7 @@ describe("DrizzleTripRepository (PGlite)", () => {
   let n = 0;
   async function tx(p: Partial<typeof transactions.$inferInsert> = {}) {
     n += 1;
-    await db.insert(transactions).values({
+    const [t] = await db.insert(transactions).values({
       accountId: acc,
       externalId: `t${n}`,
       status: "booked",
@@ -41,7 +41,8 @@ describe("DrizzleTripRepository (PGlite)", () => {
       fingerprint: `f${n}`,
       kind: "card_purchase",
       ...p,
-    });
+    }).returning({ id: transactions.id });
+    return t!.id;
   }
 
   it("creates, updates, lists and removes trips", async () => {
@@ -74,6 +75,52 @@ describe("DrizzleTripRepository (PGlite)", () => {
     expect(s.byCountry.map((c) => c.label)).toEqual(["Pakistan"]);
     expect(s.notCounted.spentMinor).toBe(5000);
     expect((await listTripOverviews(repo))[0]).toMatchObject({ spentMinor: 3000, countries: ["Pakistan"] });
+  });
+
+  it("says when a payment's category isn't spending", async () => {
+    const [lent] = await db.select().from(categories).where(eq(categories.slug, "loans.lent"));
+    await tx({ merchantCountry: "PK", categoryId: lent!.id });
+    const [r] = await repo.rowsBetween("2030-12-01", "2030-12-20");
+    expect(r).toMatchObject({ categorySlug: "loans.lent", categoryIsSpending: false });
+  });
+
+  describe("added payments", () => {
+    const dates = { startDate: "2030-12-01", endDate: "2030-12-20" };
+
+    it("are added once, moved and removed, and the payment stays", async () => {
+      const id = await tx({ localDate: "2030-08-10" });
+      const t = await repo.create({ name: "Pakistan", ...dates });
+      await repo.addPayment({ transactionId: id, tripId: null, day: "2030-11-01" });
+      await repo.addPayment({ transactionId: id, tripId: t.id, day: "2030-12-05" });
+      expect(await repo.addedPayments()).toEqual([{ transactionId: id, tripId: t.id, day: "2030-12-05" }]);
+      await repo.removePayment(id);
+      expect(await repo.addedPayments()).toEqual([]);
+      expect(await db.select().from(transactions)).toHaveLength(1);
+    });
+
+    it("move to a found trip you save, follow its dates, and stay when you delete it", async () => {
+      const inside = await tx({ localDate: "2030-08-10" });
+      const outside = await tx({ localDate: "2030-08-11" });
+      await repo.addPayment({ transactionId: inside, tripId: null, day: "2030-12-05" });
+      await repo.addPayment({ transactionId: outside, tripId: null, day: "2031-04-05" });
+      const t = await repo.create({ name: "Pakistan", ...dates });
+      const find = async (id: string) => (await repo.addedPayments()).find((p) => p.transactionId === id);
+      expect(await find(inside)).toMatchObject({ tripId: t.id, day: "2030-12-05" });
+      expect(await find(outside)).toMatchObject({ tripId: null });
+      await repo.update(t.id, { name: "Pakistan", startDate: "2030-12-08", endDate: "2030-12-20" });
+      expect(await find(inside)).toMatchObject({ tripId: t.id, day: "2030-12-08" });
+      await repo.remove(t.id);
+      expect(await find(inside)).toMatchObject({ tripId: null, day: "2030-12-08" });
+    });
+
+    it("follow a pending payment to its booked row", async () => {
+      const booked = await tx({ localDate: "2030-08-11" });
+      const pending = await tx({ localDate: "2030-08-10", status: "pending", supersededById: booked });
+      await repo.addPayment({ transactionId: pending, tripId: null, day: "2030-12-05" });
+      expect((await repo.addedPayments()).map((p) => p.transactionId)).toEqual([booked]);
+      await repo.removePayment(booked);
+      expect(await repo.addedPayments()).toEqual([]);
+    });
   });
 
   it("fills in the country of rows stored before, from Starling's kept feed items", async () => {

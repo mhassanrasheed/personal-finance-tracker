@@ -2,7 +2,7 @@ import { Card, formatMoney, LeadFigure, ShareRow } from "@/components/ui";
 import { shareOf, type TripYear } from "@/domain/trips";
 import { plural } from "./format";
 
-const tripCount = (y: TripYear) => `${plural(y.trips.length, "trip")}, ${plural(y.days, "day")}, ${formatMoney(y.perDayMinor)} a day`;
+const tripCount = (y: TripYear) => `${plural(y.trips.length, "trip")}, ${plural(y.days, "day")}, ${formatMoney(y.perDayMinor)} a day there`;
 
 /** What the latest year's trips came to, and a bar per year on one scale. The dearest year fills its bar. */
 export function TripYearComparison({ years, thisYear }: { years: TripYear[]; thisYear: string }) {
@@ -38,6 +38,7 @@ export function TripYearComparison({ years, thisYear }: { years: TripYear[]; thi
                 <ShareRow label={y.year} share={shareOf(y.spentMinor, top)} showShare={false} minor={y.spentMinor} current={y === latest}>
                   <span className="mt-1 block text-xs text-muted tabular-nums">
                     {tripCount(y)}
+                    {years.some((x) => x.addedMinor !== 0) && (y.addedMinor === 0 ? ", no flights or other costs added" : `, ${formatMoney(y.addedMinor)} of it added by you`)}
                   </span>
                 </ShareRow>
               </li>

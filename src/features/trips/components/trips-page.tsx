@@ -7,7 +7,7 @@ import { formatRange, plural } from "./format";
 import { TripForm } from "./trip-form";
 import { TripYearComparison } from "./trip-year-comparison";
 
-function TripRow({ overview: { trip, days, spentMinor, countries } }: { overview: TripOverview }) {
+function TripRow({ overview: { trip, days, spentMinor, abroadMinor, countries } }: { overview: TripOverview }) {
   return (
     <li>
       <Link
@@ -19,7 +19,7 @@ function TripRow({ overview: { trip, days, spentMinor, countries } }: { overview
         <span className="text-xs text-muted">
           {[formatRange(trip.startDate, trip.endDate), plural(days, "day"), countries.join(", "), trip.auto && "found automatically"].filter(Boolean).join(" · ")}
         </span>
-        <span className="text-right text-xs text-muted tabular-nums">{formatMoney(Math.round(spentMinor / days))} a day</span>
+        <span className="text-right text-xs text-muted tabular-nums">{formatMoney(Math.round(abroadMinor / days))} a day there</span>
       </Link>
     </li>
   );
@@ -33,7 +33,7 @@ export async function TripsPage() {
     <>
       <PageHeader
         title="Trips"
-        description="Found from your card payments and cash withdrawals abroad. Pound payments at home and subscriptions aren't counted."
+        description="Found from your card payments and cash withdrawals abroad. Pound payments at home and subscriptions aren't counted. Open a trip to add its flights and other costs from home."
       />
 
       {years.length === 0 ? (

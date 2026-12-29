@@ -2,22 +2,23 @@ import { ArrowLeft } from "lucide-react";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { Card, EmptyState, formatMoney, LeadFigure, PageHeader, SideFigure, SideFigures } from "@/components/ui";
-import { parseTripView } from "@/domain/trips";
+import { parseFind, parseTripView } from "@/domain/trips";
 import { loadTrip } from "../server/queries";
 import { DeleteTripButton } from "./delete-trip-button";
 import { formatRange, plural } from "./format";
 import { TripBreakdown } from "./trip-breakdown";
+import { TripFinder } from "./trip-finder";
 import { TripForm } from "./trip-form";
-import { TripSubscriptions, TripTransactions } from "./trip-transactions";
+import { TripLeftOut, TripTransactions } from "./trip-transactions";
 
-/** One trip: its total, where it went, every payment counted, and the subscriptions that weren't. */
+/** One trip: what it cost, where it went, every payment counted, costs from home to add, and what was left out. */
 export async function TripDetailPage({ id, searchParams }: { id: string; searchParams: Promise<Record<string, string | string[] | undefined>> }) {
-  const loaded = await loadTrip(id);
+  const params = await searchParams;
+  const loaded = await loadTrip(id, parseFind(params));
   if (!loaded) notFound();
-  const { summary: s, categories } = loaded;
+  const { summary: s, candidates, categories } = loaded;
   const { trip } = s;
   const address = `/trips/${encodeURIComponent(trip.id)}`;
-  const params = await searchParams;
   if (trip.id !== id) {
     // A found trip's dates changed (you re-filed one of its payments): go to its new address.
     const q = new URLSearchParams(Object.entries(params).flatMap(([k, v]) => (typeof v === "string" ? [[k, v]] : []))).toString();
@@ -38,14 +39,48 @@ export async function TripDetailPage({ id, searchParams }: { id: string; searchP
 
       <Card className="sm:p-6">
         <div className="flex flex-wrap items-start justify-between gap-x-12 gap-y-6">
-          <LeadFigure label="Spent abroad" minor={s.spentMinor}>
+          <LeadFigure label="Trip cost" minor={s.spentMinor}>
             <p className="mt-2 text-sm text-muted">
-              <span className="font-medium text-ink">{formatMoney(s.perDayMinor)}</span> a day
+              {s.added.count > 0 ? (
+                "Spent abroad, plus what you added"
+              ) : (
+                <>
+                  Only what you spent abroad.{" "}
+                  <a href="#add" className="text-accent hover:underline">
+                    Add your flights
+                  </a>
+                </>
+              )}
             </p>
           </LeadFigure>
           <SideFigures>
+            <SideFigure label="Spent abroad" value={formatMoney(s.abroadMinor)}>
+              <span className="mt-1 block text-sm text-muted tabular-nums">{formatMoney(s.perDayMinor)} a day</span>
+            </SideFigure>
+            <SideFigure label="Added by you" value={formatMoney(s.added.spentMinor)}>
+              <span className="mt-1 block text-sm text-muted">
+                {s.added.count > 0 ? (
+                  <>
+                    {plural(s.added.count, "payment")},{" "}
+                    <a href="#add" className="text-accent hover:underline">
+                      add more
+                    </a>
+                  </>
+                ) : (
+                  "Nothing yet"
+                )}
+              </span>
+            </SideFigure>
             <SideFigure label="Not counted" value={formatMoney(s.notCounted.spentMinor)}>
               <span className="mt-1 block text-sm text-muted">{plural(s.notCounted.count, "payment")} at home or with no country</span>
+              {s.notSpending.count > 0 && (
+                <span className="mt-1 block text-sm text-muted">
+                  <a href="#not-spending" className="text-accent hover:underline">
+                    {plural(s.notSpending.count, "payment")}
+                  </a>{" "}
+                  filed as lent or moved
+                </span>
+              )}
             </SideFigure>
             <SideFigure label="Subscriptions" value={formatMoney(s.subscriptions.spentMinor)}>
               {s.subscriptions.count > 0 && (
@@ -67,7 +102,7 @@ export async function TripDetailPage({ id, searchParams }: { id: string; searchP
         <div className="mt-4 grid grid-cols-1 items-start gap-4 lg:grid-cols-5">
           <TripBreakdown title="By category" items={s.byCategory} totalMinor={s.spentMinor} hrefFor={hrefFor} current={view.category} className="lg:col-span-3" />
           <div className="grid gap-4 lg:col-span-2">
-            <TripBreakdown title="By country" items={s.byCountry} totalMinor={s.spentMinor} />
+            {s.byCountry.length > 0 && <TripBreakdown title="By country" items={s.byCountry} totalMinor={s.abroadMinor} totalLabel="Total abroad" />}
             <TripBreakdown title="By account" items={s.byAccount} totalMinor={s.spentMinor} />
           </div>
         </div>
@@ -75,7 +110,25 @@ export async function TripDetailPage({ id, searchParams }: { id: string; searchP
 
       <div className="mt-10 space-y-10">
         {s.rows.length > 0 && <TripTransactions summary={s} view={view} categories={categories} action={`${address}#transactions`} showAllHref={hrefFor()} />}
-        {s.subscriptions.count > 0 && <TripSubscriptions subscriptions={s.subscriptions} categories={categories} />}
+        <TripFinder tripId={trip.id} candidates={candidates} view={view} action={`${address}#add`} />
+        {s.notSpending.count > 0 && (
+          <TripLeftOut
+            id="not-spending"
+            title="Not spending, not counted"
+            description="Paid on the trip but filed as money lent, a transfer or savings, so your Overview leaves it out too. Change a category to count one."
+            part={s.notSpending}
+            categories={categories}
+          />
+        )}
+        {s.subscriptions.count > 0 && (
+          <TripLeftOut
+            id="subscriptions"
+            title="Subscriptions, not counted"
+            description="Paid during the trip but left out of its total. Change a category to count one."
+            part={s.subscriptions}
+            categories={categories}
+          />
+        )}
 
         <Card>
           <h2 className="mb-1 text-sm font-medium">{trip.auto ? "Rename or change the dates" : "Edit trip"}</h2>

@@ -52,3 +52,5 @@ export { DrizzleSplitwiseRepository } from "./splitwise";
 export { DrizzleRecurringRepository } from "./recurring";
 export { DrizzleSharedSpendingRepository } from "./shared-spending";
 export { DrizzleCardRepository } from "./cards";
+export { DrizzleNetWorthRepository } from "./net-worth";
+export { DrizzleSafeToSpendRepository } from "./safe-to-spend";
