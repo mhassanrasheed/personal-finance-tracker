@@ -141,12 +141,14 @@ describe("syncConnection on Postgres (PGlite)", () => {
   it("links a pending row to its settled row when the provider issues a new id", async () => {
     adapter.txs = [tx({ externalId: "pend_synthetic", status: "pending", amountMinor: -999 })];
     await run();
+    await db.update(transactions).set({ notes: "my note" });
     adapter.txs = [tx({ externalId: "book_synthetic", status: "booked", amountMinor: -999, occurredAt: new Date("2030-03-07T00:00:00Z") })];
     expect(await run()).toMatchObject({ inserted: 1, settled: 1, dropped: 0 });
 
     const [pending] = await db.select().from(transactions).where(eq(transactions.externalId, "pend_synthetic"));
     const [booked] = await db.select().from(transactions).where(eq(transactions.externalId, "book_synthetic"));
     expect(pending!.supersededById).toBe(booked!.id);
+    expect(booked!.notes).toBe("my note");
   });
 
   it("marks a pending row that disappears with no settled match as reversed", async () => {

@@ -40,7 +40,8 @@ export {
 export { DrizzleScheduleRepository } from "./scheduling";
 export { channelOf, DrizzleClassificationRepository } from "./classification";
 export { DrizzleManualTransferRepository, DrizzleTransferRepository } from "./transfers";
-export { DrizzleCategorisationRepository } from "./categorisation";
+export { DrizzleCategorisationRepository, DrizzleRuleRepository } from "./categorisation";
+export { DrizzleCategoryRepository } from "./categories";
 export { DrizzleAiReviewRepository, DrizzleReviewRepository } from "./review";
 export { DrizzleTripRepository } from "./trips";
 export { DrizzleLemfiImportRepository, DrizzleRemittanceRepository } from "./remittances";

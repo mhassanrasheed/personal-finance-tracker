@@ -1,4 +1,5 @@
 export * from "./kinds";
+export { MAX_NOTE, NoteError, parseNote } from "./notes";
 export { type FiledRow, kindFromCategory } from "./kind-from-category";
 export {
   type AccountOption,

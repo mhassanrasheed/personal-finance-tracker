@@ -10,6 +10,8 @@ export {
 } from "./categorise-transactions";
 export { type KindSettlingRepository, settleKinds, type UnsettledRow } from "./settle-kinds";
 export { merchantKey } from "./merchant-key";
+export { explainFiling, type FiledBy, type FiledPayment } from "./explain";
+export { type FilingRule, ruleMaker, type RuleMaker, type RuleRepository } from "./rules";
 export {
   AI_RULE_PRIORITY,
   type AiAnswer,

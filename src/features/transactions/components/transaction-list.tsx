@@ -2,6 +2,8 @@ import Link from "next/link";
 import { cardClass, formatMoney, LedgerRow, LedgerSection, Money } from "@/components/ui";
 import { type CategoryFilterOption, type DayTotal, groupByDay, KIND_LABELS, type TransactionListItem } from "@/domain/transactions";
 import { ChangeCategory } from "@/features/review";
+import { FiledBy } from "./filed-by";
+import { NoteForm } from "./note-form";
 
 const fmt = (o: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat("en-GB", { ...o, day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
 const dayFormat = fmt({ weekday: "short" });
@@ -21,10 +23,15 @@ function TransactionRow({ t, categories, showDate }: { t: TransactionListItem; c
       amount={<Money minor={t.amountMinor} currency={t.currency} />}
       amountNote={abroad}
       shared={
-        t.shared && (
-          <Link href="/shared-bills" className="hover:underline">
-            Shared on Splitwise: your share {formatMoney(t.shared.shareMinor, t.currency)} of {formatMoney(t.shared.billMinor, t.shared.billCurrency)}
-          </Link>
+        (t.shared || t.note) && (
+          <>
+            {t.note && <p className="break-words">Note: {t.note}</p>}
+            {t.shared && (
+              <Link href="/shared-bills" className="hover:underline">
+                Shared on Splitwise: your share {formatMoney(t.shared.shareMinor, t.currency)} of {formatMoney(t.shared.billMinor, t.shared.billCurrency)}
+              </Link>
+            )}
+          </>
         )
       }
       category={
@@ -41,7 +48,11 @@ function TransactionRow({ t, categories, showDate }: { t: TransactionListItem; c
             )
           }
           categories={categories}
-        />
+          verb="edit"
+        >
+          <FiledBy filing={t.filedBy} />
+          <NoteForm transactionId={t.id} name={t.description} note={t.note} />
+        </ChangeCategory>
       }
       side={t.accountName}
       phoneSide={[date, abroad, `${t.accountName} ${otherSide}`.trim()].filter(Boolean).join(" · ")}

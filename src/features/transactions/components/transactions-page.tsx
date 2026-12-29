@@ -29,6 +29,7 @@ export async function TransactionsPage({ searchParams }: { searchParams: SearchP
   const filter = parseTransactionFilter(await searchParams);
   const data = await loadTransactions(filter);
   const filtered = isFiltered(filter);
+  const filing = filter.ruleId ? data.items[0]?.filedBy : undefined;
 
   return (
     <>
@@ -72,6 +73,7 @@ export async function TransactionsPage({ searchParams }: { searchParams: SearchP
               {data.total.toLocaleString("en-GB")} transaction{data.total === 1 ? "" : "s"}
               {filtered ? " match" : ""}
             </span>
+            {filing?.by === "rule" && <span>Filed by the rule for {filing.name}</span>}
             <span>
               In <Money minor={data.totalInMinor} />
             </span>

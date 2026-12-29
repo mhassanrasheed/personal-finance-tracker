@@ -1,5 +1,6 @@
 import { and, asc, count, desc, eq, gt, gte, ilike, inArray, isNull, lt, lte, ne, or, type SQL, sql, sum } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
+import { explainFiling } from "@/domain/categorisation";
 import {
   type AccountOption,
   type CategoryFilterOption,
@@ -11,7 +12,8 @@ import {
   type TransactionQueryRepository,
 } from "@/domain/transactions";
 import type { Database } from "../db/client";
-import { accounts, categories, transactionLinks, transactions } from "../db/schema";
+import { ruleName } from "../categorisation/drizzle-rule-repository";
+import { accounts, categories, categoryRules, merchants, transactionLinks, transactions } from "../db/schema";
 
 /** Escape % and _ so a search for "50%" matches literally. */
 const likePattern = (s: string) => `%${s.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
@@ -28,7 +30,7 @@ export class DrizzleTransactionQueryRepository implements TransactionQueryReposi
     ];
     if (f.search) {
       const p = likePattern(f.search);
-      conditions.push(or(ilike(transactions.description, p), ilike(transactions.counterparty, p)));
+      conditions.push(or(ilike(transactions.description, p), ilike(transactions.counterparty, p), ilike(transactions.notes, p)));
     }
     if (f.accountId) conditions.push(eq(transactions.accountId, f.accountId));
     if (f.month) {
@@ -41,6 +43,7 @@ export class DrizzleTransactionQueryRepository implements TransactionQueryReposi
     if (f.direction === "in") conditions.push(gt(transactions.amountMinor, 0));
     if (f.direction === "out") conditions.push(lt(transactions.amountMinor, 0));
     if (f.type) conditions.push(inArray(transactions.kind, [...KIND_GROUPS[f.type].kinds]));
+    if (f.ruleId) conditions.push(eq(transactions.categoryRuleId, f.ruleId));
     if (f.categoryId) {
       const children = this.db.select({ id: categories.id }).from(categories).where(eq(categories.parentId, f.categoryId));
       conditions.push(or(eq(transactions.categoryId, f.categoryId), inArray(transactions.categoryId, children)));
@@ -79,6 +82,14 @@ export class DrizzleTransactionQueryRepository implements TransactionQueryReposi
           providerCategory: transactions.providerCategory,
           kind: transactions.kind,
           needsReview: transactions.needsReview,
+          note: transactions.notes,
+          categorySlug: categories.slug,
+          categorySource: transactions.categorySource,
+          kindSource: transactions.kindSource,
+          merchantId: transactions.merchantId,
+          ruleId: transactions.categoryRuleId,
+          ruleSource: categoryRules.source,
+          ruleName,
           // The account on the other side of a linked transfer, if any.
           linkedAccountName: sql<string | null>`(
             select oa.display_name
@@ -92,6 +103,8 @@ export class DrizzleTransactionQueryRepository implements TransactionQueryReposi
         .from(transactions)
         .innerJoin(accounts, eq(accounts.id, transactions.accountId))
         .leftJoin(categories, eq(categories.id, transactions.categoryId))
+        .leftJoin(categoryRules, eq(categoryRules.id, transactions.categoryRuleId))
+        .leftJoin(merchants, eq(merchants.id, categoryRules.merchantId))
         .where(where)
         .orderBy(
           ...(filter.sort === "category" ? [sql`${categories.name} asc nulls last`] : []),
@@ -113,12 +126,27 @@ export class DrizzleTransactionQueryRepository implements TransactionQueryReposi
     ]);
     const byDate = (filter.sort ?? "date") === "date";
     return {
-      items: rows,
+      items: rows.map(({ categorySlug, categorySource, kindSource, merchantId, ruleId, ruleSource, ruleName: name, ...t }) => ({
+        ...t,
+        filedBy: explainFiling({
+          ...t,
+          categorySlug,
+          categorySource,
+          kindFromCategory: kindSource === "default",
+          hasMerchant: merchantId !== null,
+          rule: ruleId && ruleSource ? { id: ruleId, name, source: ruleSource } : null,
+        }),
+      })),
       days: byDate ? await this.dayTotals(where, [...new Set(rows.map((r) => r.localDate))]) : [],
       total: totals?.n ?? 0,
       totalInMinor: Number(totals?.totalIn ?? 0),
       totalOutMinor: Number(totals?.totalOut ?? 0),
     };
+  }
+
+  async saveNote(transactionId: string, note: string | null): Promise<boolean> {
+    const rows = await this.db.update(transactions).set({ notes: note, updatedAt: new Date() }).where(eq(transactions.id, transactionId)).returning({ id: transactions.id });
+    return rows.length === 1;
   }
 
   async accounts(): Promise<AccountOption[]> {

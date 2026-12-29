@@ -1,3 +1,4 @@
+import type { FiledBy } from "../categorisation/explain";
 import { isFigure } from "../figures/figures";
 import type { TxKind } from "../model/values";
 import { isKindGroup, type KindGroup } from "./kinds";
@@ -22,6 +23,8 @@ export interface TransactionFilter {
   type?: KindGroup;
   /** A category; a parent category also matches its children. */
   categoryId?: string;
+  /** Only payments filed by this rule. */
+  ruleId?: string;
   sort?: TransactionSort;
   page: number;
 }
@@ -46,6 +49,8 @@ export interface TransactionListItem {
   providerCategory: string | null;
   kind: TxKind;
   needsReview: boolean;
+  filedBy: FiledBy;
+  note: string | null;
   /** For a transfer linked to its other side: that side's account. */
   linkedAccountName: string | null;
   /** A bill split on Splitwise that this payment paid: only `shareMinor` of it is your spending. */
@@ -101,13 +106,15 @@ export function groupByDay<T extends { localDate: string }>(items: readonly T[],
 
 /** Whether anything narrows the list down (sorting doesn't). */
 export const isFiltered = (f: TransactionFilter): boolean =>
-  Boolean(f.search || f.accountId || f.month || f.from || f.to || f.figure || f.direction || f.type || f.categoryId);
+  Boolean(f.search || f.accountId || f.month || f.from || f.to || f.figure || f.direction || f.type || f.categoryId || f.ruleId);
 
 /** Port: read model for the transaction list. Implemented in src/data/repositories. */
 export interface TransactionQueryRepository {
   list(filter: TransactionFilter, limit: number, offset: number): Promise<TransactionPage>;
   accounts(): Promise<AccountOption[]>;
   categories(): Promise<CategoryFilterOption[]>;
+  /** Writes your note on a payment; null removes it. False when there is no such payment. */
+  saveNote(transactionId: string, note: string | null): Promise<boolean>;
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -131,6 +138,7 @@ export function parseTransactionFilter(params: Params): TransactionFilter {
   const direction = first(params.direction);
   const type = first(params.type);
   const categoryId = first(params.category);
+  const ruleId = first(params.rule);
   const sort = first(params.sort);
   const page = Number.parseInt(first(params.page) ?? "1", 10);
   return {
@@ -143,6 +151,7 @@ export function parseTransactionFilter(params: Params): TransactionFilter {
     ...((direction === "in" || direction === "out") && { direction }),
     ...(isKindGroup(type) && { type }),
     ...(categoryId && UUID.test(categoryId) && { categoryId }),
+    ...(ruleId && UUID.test(ruleId) && { ruleId }),
     ...(isSort(sort) && sort !== "date" && { sort }),
     page: Number.isFinite(page) && page >= 1 && page <= 100_000 ? page : 1,
   };
@@ -161,6 +170,7 @@ export function filterToQuery(filter: TransactionFilter, overrides: Partial<Tran
   if (f.direction) p.set("direction", f.direction);
   if (f.type) p.set("type", f.type);
   if (f.categoryId) p.set("category", f.categoryId);
+  if (f.ruleId) p.set("rule", f.ruleId);
   if (f.sort && f.sort !== "date") p.set("sort", f.sort);
   if (f.page > 1) p.set("page", String(f.page));
   const s = p.toString();

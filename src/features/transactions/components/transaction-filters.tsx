@@ -22,11 +22,12 @@ export function TransactionFilters({
       {filter.from && <input type="hidden" name="from" value={filter.from} />}
       {filter.to && <input type="hidden" name="to" value={filter.to} />}
       {filter.figure && <input type="hidden" name="figure" value={filter.figure} />}
+      {filter.ruleId && <input type="hidden" name="rule" value={filter.ruleId} />}
       <div className="grid grid-cols-2 items-end gap-3 @2xl:grid-cols-[repeat(3,minmax(0,1fr))_auto] @4xl:grid-cols-[minmax(0,1fr)_10rem_12rem_11rem_auto]">
         <Field label="Search" className="col-span-full min-w-0 @4xl:col-span-1">
           <span className="relative">
             <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted" aria-hidden />
-            <Input name="q" type="search" defaultValue={filter.search} placeholder="Merchant or description" className="w-full pl-9" />
+            <Input name="q" type="search" defaultValue={filter.search} placeholder="Merchant, description or note" className="w-full pl-9" />
           </span>
         </Field>
         <Field label="Account" className="min-w-0">

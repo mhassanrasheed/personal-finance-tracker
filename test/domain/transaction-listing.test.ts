@@ -1,9 +1,26 @@
 import { describe, expect, it } from "vitest";
-import { filterToQuery, groupByDay, isFiltered, monthRange, parseTransactionFilter, type TransactionListItem } from "../../src/domain/transactions";
+import { filterToQuery, groupByDay, isFiltered, monthRange, parseNote, parseTransactionFilter, type TransactionListItem } from "../../src/domain/transactions";
 
 const ACC = "0b6a8e5e-7f8e-4c1a-9a2b-1c2d3e4f5a6b";
 
+describe("parseNote", () => {
+  it("trims a note, takes an empty one as none and refuses a very long one", () => {
+    expect(parseNote("  for mum ")).toBe("for mum");
+    expect(parseNote("  ")).toBeNull();
+    expect(parseNote(null)).toBeNull();
+    expect(() => parseNote("x".repeat(501))).toThrow("under 500");
+  });
+});
+
 describe("parseTransactionFilter", () => {
+  it("keeps a rule's id", () => {
+    const f = parseTransactionFilter({ rule: ACC });
+    expect(f).toEqual({ ruleId: ACC, page: 1 });
+    expect(isFiltered(f)).toBe(true);
+    expect(filterToQuery(f)).toBe(`?rule=${ACC}`);
+    expect(parseTransactionFilter({ rule: "x" })).toEqual({ page: 1 });
+  });
+
   it("keeps valid values", () => {
     expect(parseTransactionFilter({ q: " coffee ", account: ACC, month: "2030-03", direction: "out", page: "2" })).toEqual({
       search: "coffee",

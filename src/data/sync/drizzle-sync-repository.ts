@@ -326,14 +326,17 @@ export class DrizzleSyncRepository implements SyncRepository {
 
   async markSettled(accountId: string, pendingId: string, bookedExternalId: string): Promise<void> {
     const [booked] = await this.db
-      .select({ id: transactions.id })
+      .select({ id: transactions.id, notes: transactions.notes })
       .from(transactions)
       .where(and(eq(transactions.accountId, accountId), eq(transactions.externalId, bookedExternalId)));
     if (!booked) return;
-    await this.db
+    const [pending] = await this.db
       .update(transactions)
       .set({ supersededById: booked.id, updatedAt: new Date() })
-      .where(and(eq(transactions.id, pendingId), eq(transactions.status, "pending")));
+      .where(and(eq(transactions.id, pendingId), eq(transactions.status, "pending")))
+      .returning({ notes: transactions.notes });
+    // The pending row is hidden from now on, so a note written on it moves along.
+    if (pending?.notes && !booked.notes) await this.db.update(transactions).set({ notes: pending.notes }).where(eq(transactions.id, booked.id));
   }
 
   async markDropped(pendingIds: string[]): Promise<void> {

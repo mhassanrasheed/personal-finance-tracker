@@ -18,19 +18,25 @@ export function ChangeCategory({
   categoryId,
   label,
   categories,
+  verb = "change",
+  children,
 }: {
   transactionId: string;
   categoryId: string | null;
   /** What the row shows today, e.g. "Groceries". */
   label: React.ReactNode;
   categories: readonly CategoryChoice[];
+  /** What opening it offers. */
+  verb?: string;
+  /** Shown under the form when open. */
+  children?: React.ReactNode;
 }) {
   const [state, action, pending] = useActionState<ChangeCategoryState, FormData>(changeCategory, null);
   return (
     <details className="group text-xs">
       <summary className="flex cursor-pointer list-none gap-1 py-1 text-secondary hover:text-accent md:block md:py-0.5 [&::-webkit-details-marker]:hidden">
         <span className="min-w-0 truncate md:whitespace-normal">{label}</span>{" "}
-        <span className="shrink-0 text-accent group-open:hidden">· change</span>
+        <span className="shrink-0 text-accent group-open:hidden">· {verb}</span>
       </summary>
       <form action={action} className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-2">
         <input type="hidden" name="transactionId" value={transactionId} />
@@ -56,6 +62,7 @@ export function ChangeCategory({
           </span>
         )}
       </form>
+      {children}
     </details>
   );
 }
